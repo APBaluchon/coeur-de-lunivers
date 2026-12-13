@@ -1,23 +1,24 @@
-import { ITEMS } from '../data/items.js?v=59';
-import { BUILDINGS, getFamily } from '../data/buildings.js?v=59';
-import { TECH_TREE } from '../data/techTree.js?v=59';
-import { State } from '../core/state.js?v=59';
+import { ITEMS } from '../data/items.js?v=60';
+import { BUILDINGS, getFamily } from '../data/buildings.js?v=60';
+import { TECH_TREE } from '../data/techTree.js?v=60';
+import { State } from '../core/state.js?v=60';
 import {
   getActivePlanet, getGlobalHubCount, getSystemDysonMW, getSpaceVisionLevel, getPlanetDayState
-} from '../core/planets.js?v=59';
-import { Sim } from '../sim/simulation.js?v=59';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=59';
-import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=59';
-import { collectEmpireAlerts } from '../sim/alerts.js?v=59';
-import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=59';
-import { checkAchievements } from '../sim/achievements.js?v=59';
-import { Atlas } from '../render/atlas.js?v=59';
-import { canvas } from '../render/camera.js?v=59';
-import { SFX } from '../audio/sfx.js?v=59';
-import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=59';
-import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=59';
-import { morphInnerHtml } from './domMorph.js?v=59';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=59';
+} from '../core/planets.js?v=60';
+import { Sim } from '../sim/simulation.js?v=60';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=60';
+import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=60';
+import { collectEmpireAlerts } from '../sim/alerts.js?v=60';
+import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=60';
+import { checkAchievements } from '../sim/achievements.js?v=60';
+import { Atlas } from '../render/atlas.js?v=60';
+import { canvas } from '../render/camera.js?v=60';
+import { SFX } from '../audio/sfx.js?v=60';
+import { Music } from '../audio/music.js?v=60';
+import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=60';
+import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=60';
+import { morphInnerHtml } from './domMorph.js?v=60';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=60';
 
 export function toast(msg) {
   const box = document.getElementById('toast-box');
@@ -49,6 +50,12 @@ export function syncButtons() {
   document.getElementById('btn-speed-0')?.classList.toggle('active', spd === 0);
   document.getElementById('btn-speed-1')?.classList.toggle('active', spd === 1);
   document.getElementById('btn-speed-2')?.classList.toggle('active', spd === 2);
+  const musicBtn = document.getElementById('btn-music');
+  if (musicBtn) {
+    const mMuted = Music.isMuted();
+    musicBtn.textContent = mMuted ? 'Musique : OFF' : 'Musique';
+    musicBtn.classList.toggle('active', !mMuted);
+  }
   const sfxBtn = document.getElementById('btn-sfx');
   if (sfxBtn) {
     const muted = SFX.isMuted();

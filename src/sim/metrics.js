@@ -1,6 +1,6 @@
-import { BUILDINGS, isBeltType, isSorterType, isExtractorType, isCrafterType } from '../data/buildings.js?v=59';
-import { RECIPES } from '../data/recipes.js?v=59';
-import { State } from '../core/state.js?v=59';
+import { BUILDINGS, isBeltType, isSorterType, isExtractorType, isCrafterType } from '../data/buildings.js?v=60';
+import { RECIPES } from '../data/recipes.js?v=60';
+import { State } from '../core/state.js?v=60';
 
 export const BELT_ITEM_SPACING = 0.34;
 

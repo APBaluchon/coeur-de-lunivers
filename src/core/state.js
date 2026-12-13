@@ -1,4 +1,4 @@
-import { WORLD_R, AMBIENT_TEMP } from '../data/constants.js?v=59';
+import { WORLD_R, AMBIENT_TEMP } from '../data/constants.js?v=60';
 
 export const State = {
   seed: 73319,

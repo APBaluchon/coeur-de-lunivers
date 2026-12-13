@@ -1,23 +1,23 @@
-import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=59';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=59';
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=60';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=60';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isMinerType
-} from '../data/buildings.js?v=59';
-import { RECIPES } from '../data/recipes.js?v=59';
-import { BIOMES } from '../data/universe.js?v=59';
-import { keyXY, heatIdx } from '../core/math.js?v=59';
-import { State } from '../core/state.js?v=59';
-import { getPlanetDayState } from '../core/planets.js?v=59';
-import { Sim } from '../sim/simulation.js?v=59';
-import { getSplitterPorts } from '../sim/entities.js?v=59';
-import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=59';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=59';
-import { isFootprintCoveredByPower } from '../sim/diagnostics.js?v=59';
-import { previewBlueprintAt } from '../sim/blueprints.js?v=59';
-import { computeBeltPath } from '../sim/beltPath.js?v=59';
-import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=59';
-import { Atlas } from './atlas.js?v=59';
-import { canvas, ctx, Cam } from './camera.js?v=59';
+} from '../data/buildings.js?v=60';
+import { RECIPES } from '../data/recipes.js?v=60';
+import { BIOMES } from '../data/universe.js?v=60';
+import { keyXY, heatIdx } from '../core/math.js?v=60';
+import { State } from '../core/state.js?v=60';
+import { getPlanetDayState } from '../core/planets.js?v=60';
+import { Sim } from '../sim/simulation.js?v=60';
+import { getSplitterPorts } from '../sim/entities.js?v=60';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=60';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=60';
+import { isFootprintCoveredByPower } from '../sim/diagnostics.js?v=60';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=60';
+import { computeBeltPath } from '../sim/beltPath.js?v=60';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=60';
+import { Atlas } from './atlas.js?v=60';
+import { canvas, ctx, Cam } from './camera.js?v=60';
 
 const BUILDING_PALETTE = {
   hub:       ['#363d4a', '#7cd2f5', '#1d222b'],

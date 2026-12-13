@@ -1,35 +1,36 @@
-import { State } from '../core/state.js?v=59';
-import { SaveSys } from '../core/saveSystem.js?v=59';
-import { hasSpaceMapUnlocked, switchPlanet } from '../core/planets.js?v=59';
-import { Cam } from '../render/camera.js?v=59';
+import { State } from '../core/state.js?v=60';
+import { SaveSys } from '../core/saveSystem.js?v=60';
+import { hasSpaceMapUnlocked, switchPlanet } from '../core/planets.js?v=60';
+import { Cam } from '../render/camera.js?v=60';
 import {
   toast, closeModals, syncButtons, getCatItems,
   renderDock, setCat, setTool, closeTierPopover, selectDockIndex,
   techStatus, initChipPopovers, updateHUD as updateHudView
-} from './hud.js?v=59';
+} from './hud.js?v=60';
 import {
   closeInspector, renderInspector, renderInvRows,
   setFilter, revSorter, setRecipe, rotEnt, decEnt, initInspector
-} from './inspector.js?v=59';
+} from './inspector.js?v=60';
 import {
   switchTechTab, applyTechTransform, renderTechTree, selectTech,
   renderTechDetail, pinTech, unpinTech, validateTech, renderUpgrades, buyUpgrade,
   renderPeriodicTable, showPtSummary, initProgressionModal
-} from './progressionModal.js?v=59';
-import { initSaveModal } from './saveModal.js?v=59';
-import { renderCodex, selectCodexItem } from './codex.js?v=59';
+} from './progressionModal.js?v=60';
+import { initSaveModal } from './saveModal.js?v=60';
+import { renderCodex, selectCodexItem } from './codex.js?v=60';
 import {
   initTutorials, triggerTutorial, renderTutorialsView,
   selectTutorialInArchive, resetTutorialRuntime, resetAllTutorials
-} from './tutorials.js?v=59';
-import { initDraggableWindows } from './draggable.js?v=59';
-import { initSpaceMap, openSpaceMap, drawSpaceCanvas } from './starMap.js?v=59';
-import { initStatsModal, renderStatsModal, openStatsRoutesTab } from './statsModal.js?v=59';
-import { initStockPanel, toggleStockPanel, openStockPanel, closeStockPanel } from './stockModal.js?v=59';
-import { initSorterPicker, openSorterPicker, closeSorterPicker } from './sorterPicker.js?v=59';
-import { initZonesPanel, toggleZonesPanel, closeZonesPanel, renderZonesPanel } from './zonesModal.js?v=59';
-import { initItemTooltip } from './itemTooltip.js?v=59';
-import { SFX } from '../audio/sfx.js?v=59';
+} from './tutorials.js?v=60';
+import { initDraggableWindows } from './draggable.js?v=60';
+import { initSpaceMap, openSpaceMap, drawSpaceCanvas } from './starMap.js?v=60';
+import { initStatsModal, renderStatsModal, openStatsRoutesTab } from './statsModal.js?v=60';
+import { initStockPanel, toggleStockPanel, openStockPanel, closeStockPanel } from './stockModal.js?v=60';
+import { initSorterPicker, openSorterPicker, closeSorterPicker } from './sorterPicker.js?v=60';
+import { initZonesPanel, toggleZonesPanel, closeZonesPanel, renderZonesPanel } from './zonesModal.js?v=60';
+import { initItemTooltip } from './itemTooltip.js?v=60';
+import { SFX } from '../audio/sfx.js?v=60';
+import { Music } from '../audio/music.js?v=60';
 
 export const UI = {
   init({ freshGame = false } = {}) {
@@ -41,6 +42,15 @@ export const UI = {
     document.getElementById('btn-speed-0').onclick = () => this.setSimSpeed(0);
     document.getElementById('btn-speed-1').onclick = () => this.setSimSpeed(1);
     document.getElementById('btn-speed-2').onclick = () => this.setSimSpeed(2);
+    const btnMusic = document.getElementById('btn-music');
+    if (btnMusic) {
+      btnMusic.onclick = () => {
+        const m = Music.toggleMute();
+        syncButtons();
+        toast(m ? 'Musique d\'ambiance coupée.' : 'Musique d\'ambiance activée.');
+      };
+    }
+    Music.init();
     document.getElementById('btn-sfx').onclick = () => {
       const m = SFX.toggleMute();
       syncButtons();

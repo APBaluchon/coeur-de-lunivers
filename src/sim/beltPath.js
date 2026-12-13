@@ -1,4 +1,4 @@
-import { DX, DY } from '../data/constants.js?v=59';
+import { DX, DY } from '../data/constants.js?v=60';
 
 export const MAX_BELT_PATH_LEN = 96;
 

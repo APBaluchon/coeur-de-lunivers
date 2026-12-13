@@ -1,6 +1,6 @@
-import { BIOMES } from '../data/universe.js?v=59';
-import { mulberry32 } from './math.js?v=59';
-import { State } from './state.js?v=59';
+import { BIOMES } from '../data/universe.js?v=60';
+import { mulberry32 } from './math.js?v=60';
+import { State } from './state.js?v=60';
 
 const STAR_CLASSES = {
   yellow: {
