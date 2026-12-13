@@ -1,15 +1,15 @@
-import { FIXED_DT } from './data/constants.js?v=58';
-import { State } from './core/state.js?v=58';
-import { generateWorld } from './core/worldGen.js?v=58';
-import { SaveSys } from './core/saveSystem.js?v=58';
-import { Sim } from './sim/simulation.js?v=58';
-import { SFX } from './audio/sfx.js?v=58';
-import { Atlas } from './render/atlas.js?v=58';
-import { initViewport, Cam } from './render/camera.js?v=58';
-import { Render } from './render/renderer.js?v=58';
-import { drawMinimap } from './render/minimap.js?v=58';
-import { Input } from './input/inputHandler.js?v=58';
-import { UI } from './ui/index.js?v=58';
+import { FIXED_DT } from './data/constants.js?v=59';
+import { State } from './core/state.js?v=59';
+import { generateWorld } from './core/worldGen.js?v=59';
+import { SaveSys } from './core/saveSystem.js?v=59';
+import { Sim } from './sim/simulation.js?v=59';
+import { SFX } from './audio/sfx.js?v=59';
+import { Atlas } from './render/atlas.js?v=59';
+import { initViewport, Cam } from './render/camera.js?v=59';
+import { Render } from './render/renderer.js?v=59';
+import { drawMinimap } from './render/minimap.js?v=59';
+import { Input } from './input/inputHandler.js?v=59';
+import { UI } from './ui/index.js?v=59';
 
 // Expose UI for debugging / console inspection
 window.UI = UI;

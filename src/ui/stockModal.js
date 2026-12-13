@@ -1,12 +1,12 @@
-import { ITEMS } from '../data/items.js?v=58';
-import { State } from '../core/state.js?v=58';
-import { getActivePlanet } from '../core/planets.js?v=58';
+import { ITEMS } from '../data/items.js?v=59';
+import { State } from '../core/state.js?v=59';
+import { getActivePlanet } from '../core/planets.js?v=59';
 import {
   collectStockSummary, getUnlockedItemIds, getItemStockCategory, togglePinnedItem
-} from '../sim/stockSummary.js?v=58';
-import { SFX } from '../audio/sfx.js?v=58';
-import { morphInnerHtml } from './domMorph.js?v=58';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=58';
+} from '../sim/stockSummary.js?v=59';
+import { SFX } from '../audio/sfx.js?v=59';
+import { morphInnerHtml } from './domMorph.js?v=59';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=59';
 
 const StockUI = {
   scope: 'planet', // 'planet' | 'global'

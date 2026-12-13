@@ -1,20 +1,20 @@
-import { WORLD_R } from '../data/constants.js?v=58';
-import { isLiquidResource } from '../data/items.js?v=58';
-import { BUILDINGS, isSorterType, isMinerType, isAssemblerType } from '../data/buildings.js?v=58';
-import { RECIPES } from '../data/recipes.js?v=58';
-import { syncUnlocksFromTech } from '../data/techTree.js?v=58';
-import { BIOMES } from '../data/universe.js?v=58';
-import { keyXY } from './math.js?v=58';
-import { State, resetState } from './state.js?v=58';
-import { generateUniverse, getBody, getSystem } from './universeGen.js?v=58';
+import { WORLD_R } from '../data/constants.js?v=59';
+import { isLiquidResource } from '../data/items.js?v=59';
+import { BUILDINGS, isSorterType, isMinerType, isAssemblerType } from '../data/buildings.js?v=59';
+import { RECIPES } from '../data/recipes.js?v=59';
+import { syncUnlocksFromTech } from '../data/techTree.js?v=59';
+import { BIOMES } from '../data/universe.js?v=59';
+import { keyXY } from './math.js?v=59';
+import { State, resetState } from './state.js?v=59';
+import { generateUniverse, getBody, getSystem } from './universeGen.js?v=59';
 import {
   getActivePlanet, bindPlanetToState, syncStateBackToPlanet
-} from './planets.js?v=58';
-import { spawnDrones } from '../sim/drones.js?v=58';
-import { addInv } from '../sim/inventory.js?v=58';
-import { createInitialWeather } from './weather.js?v=58';
-import { createProdStats } from '../sim/prodStats.js?v=58';
-import { serializeZones, deserializeZones } from '../sim/zones.js?v=58';
+} from './planets.js?v=59';
+import { spawnDrones } from '../sim/drones.js?v=59';
+import { addInv } from '../sim/inventory.js?v=59';
+import { createInitialWeather } from './weather.js?v=59';
+import { createProdStats } from '../sim/prodStats.js?v=59';
+import { serializeZones, deserializeZones } from '../sim/zones.js?v=59';
 
 function serializePlanet(p) {
   return {

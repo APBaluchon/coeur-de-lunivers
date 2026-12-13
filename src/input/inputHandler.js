@@ -1,25 +1,26 @@
-import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=58';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=58';
+import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=59';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=59';
 import {
   BUILDINGS, isBeltType, isSorterType, isMinerType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=58';
-import { keyXY } from '../core/math.js?v=58';
-import { State } from '../core/state.js?v=58';
-import { getPlanetDayState } from '../core/planets.js?v=58';
-import { Sim } from '../sim/simulation.js?v=58';
-import { getSplitterPorts } from '../sim/entities.js?v=58';
-import { getGeothermalMult } from '../sim/powerGrid.js?v=58';
+} from '../data/buildings.js?v=59';
+import { keyXY } from '../core/math.js?v=59';
+import { State } from '../core/state.js?v=59';
+import { getPlanetDayState } from '../core/planets.js?v=59';
+import { Sim } from '../sim/simulation.js?v=59';
+import { getSplitterPorts } from '../sim/entities.js?v=59';
+import { getGeothermalMult } from '../sim/powerGrid.js?v=59';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate
-} from '../sim/metrics.js?v=58';
+} from '../sim/metrics.js?v=59';
 import {
   getEntityDiagnostics, isFootprintCoveredByPower
-} from '../sim/diagnostics.js?v=58';
-import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=58';
-import { computeBeltPath } from '../sim/beltPath.js?v=58';
-import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=58';
-import { SFX } from '../audio/sfx.js?v=58';
-import { canvas, miniCanvas, Cam } from '../render/camera.js?v=58';
+} from '../sim/diagnostics.js?v=59';
+import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=59';
+import { computeBeltPath } from '../sim/beltPath.js?v=59';
+import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=59';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=59';
+import { SFX } from '../audio/sfx.js?v=59';
+import { canvas, miniCanvas, Cam } from '../render/camera.js?v=59';
 
 export const Input = {
   keys: new Set(),
@@ -182,8 +183,9 @@ export const Input = {
           return;
         }
         if (isSorterType(State.tool)) {
-          this.handleSorterMouseDown(w.tx, w.ty, UI);
+          this.handleSorterMouseDown(w.tx, w.ty, UI, e.shiftKey);
         } else if (isBeltType(State.tool)) {
+          this.beltDragged = false;
           this.handleBeltMouseDown(w.tx, w.ty, UI);
         } else {
           this.building = true;
@@ -387,10 +389,11 @@ export const Input = {
       } else if (this.building && this.lastTile) {
         if (w.tx !== this.lastTile.tx || w.ty !== this.lastTile.ty) {
           if (isBeltType(State.tool)) {
+            this.beltDragged = true;
             this.dragBeltTo(w.tx, w.ty, UI);
           } else {
             this.lastTile = { tx: w.tx, ty: w.ty };
-            this.primaryClick(w.tx, w.ty, true, UI);
+            this.primaryClick(w.tx, w.ty, true, UI, false, w.x, w.y);
           }
         }
       }
@@ -492,10 +495,15 @@ export const Input = {
             const ep = Sim.snapSorterEndpoints(State.sorterStart.tx, State.sorterStart.ty, w.tx, w.ty, true);
             const check = Sim.validateSorterSpan(State.tool, ep.fromX, ep.fromY, ep.toX, ep.toY, true);
             if (check.ok) {
-              this.finishSorterPlacement(w.tx, w.ty, UI);
+              this.finishSorterPlacement(w.tx, w.ty, UI, e.shiftKey);
             }
           }
         }
+        // If user dragged a belt line (hold + drag + release), finish the line cleanly so the next drag starts fresh!
+        if (this.beltDragged && isBeltType(State.tool)) {
+          State.beltAnchor = null;
+        }
+        this.beltDragged = false;
         this.sorterJustStarted = false;
         this.building = false;
         this.lastTile = null;
@@ -762,7 +770,7 @@ export const Input = {
     }
   },
 
-  handleSorterMouseDown(tx, ty, UI) {
+  handleSorterMouseDown(tx, ty, UI, shiftKey = false) {
     if (!State.sorterStart) {
       const src = Sim.getSorterEndpointAt(tx, ty, true);
       if (Sim.isSorterEndpoint(src)) {
@@ -779,10 +787,10 @@ export const Input = {
       return;
     }
 
-    this.finishSorterPlacement(tx, ty, UI);
+    this.finishSorterPlacement(tx, ty, UI, shiftKey);
   },
 
-  finishSorterPlacement(tx, ty, UI) {
+  finishSorterPlacement(tx, ty, UI, openPicker = false) {
     const start = State.sorterStart;
     if (!start) return;
     const ep = Sim.snapSorterEndpoints(start.tx, start.ty, tx, ty, true);
@@ -801,15 +809,29 @@ export const Input = {
       }
       return;
     }
-    // Open source-resource picker right next to the new Sorter!
-    UI.openSorterPicker({
-      type: State.tool,
-      fromX: ep.fromX,
-      fromY: ep.fromY,
-      toX: ep.toX,
-      toY: ep.toY,
-      dir: check.dir
-    });
+    // Hold Shift to open the explicit resource filter picker; otherwise place immediately (zero double validation!)
+    if (openPicker) {
+      UI.openSorterPicker({
+        type: State.tool,
+        fromX: ep.fromX,
+        fromY: ep.fromY,
+        toX: ep.toX,
+        toY: ep.toY,
+        dir: check.dir
+      });
+      return;
+    }
+    const candInfo = getSourceCandidateItems(ep.fromX, ep.fromY, ep.toX, ep.toY);
+    const cands = Array.isArray(candInfo) ? candInfo : (candInfo?.candidates || []);
+    const recs = cands.filter(c => c.recommended);
+    const autoFilter = cands.length === 1
+      ? cands[0].id
+      : (recs.length === 1 ? recs[0].id : null);
+    const placed = Sim.placeSorterGhost(State.tool, ep.fromX, ep.fromY, ep.toX, ep.toY, autoFilter);
+    if (placed) {
+      SFX.play('place');
+      UI.triggerTutorial('tut_drones');
+    }
   },
 
   primaryClick(tx, ty, drag, UI, shiftKey = false, wx = tx + 0.5, wy = ty + 0.5) {
@@ -978,7 +1000,7 @@ export const Input = {
     } else if (State.tool === 'decon') {
       const sg = Sim.findSorterGhostAtWorldPos(wx, wy);
       if (sg) { Sim.cancelGhost(sg); return; }
-      const hitSorter = !drag ? Sim.findSorterAtWorldPos(wx, wy) : null;
+      const hitSorter = Sim.findSorterAtWorldPos(wx, wy);
       if (hitSorter) { hitSorter.deconReq = true; return; }
       const gid = State.ghostGrid.get(keyXY(tx, ty));
       if (gid) {
