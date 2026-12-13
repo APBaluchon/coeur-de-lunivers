@@ -1,320 +1,342 @@
 <!DOCTYPE html>
 <html lang="fr">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Cœur de l'Univers — Automatisation Industrielle</title>
+  <title>DysonIO</title>
   <link rel="stylesheet" href="styles/base.css?v=59" />
   <link rel="stylesheet" href="styles/hud.css?v=59" />
   <link rel="stylesheet" href="styles/inspector.css?v=59" />
   <link rel="stylesheet" href="styles/modals.css?v=59" />
 </head>
+
 <body>
 
-<canvas id="game-canvas"></canvas>
+  <canvas id="game-canvas"></canvas>
 
-<!-- Left Floating Trackers Stack (Pinned Tech + Pinned Resources; both hidden when empty) -->
-<div id="left-trackers">
-  <div id="pinned-tech" class="panel" style="display:none;">
-    <div class="pin-head">
-      <div class="pin-kicker">
-        <span>Objectif épinglé</span>
-        <span class="pin-sym" id="pin-sym"></span>
-      </div>
-      <div class="pin-head-actions">
-        <button class="btn pin-mini-btn" id="btn-pin-open" title="Voir dans l'arbre technologique">Arbre</button>
-        <button class="btn pin-mini-btn" id="btn-pin-toggle" title="Réduire / Déplier">−</button>
-        <button class="btn pin-mini-btn" id="btn-pin-unpin" title="Désépingler cet objectif">✕</button>
-      </div>
-    </div>
-    <div class="pin-title-row">
-      <div class="pin-title" id="pin-title"></div>
-      <span class="pin-pct" id="pin-pct"></span>
-    </div>
-    <div class="pin-collapsible">
-      <div class="bar-bg"><div class="bar-fill" id="pin-bar" style="width:0%;background:var(--ok)"></div></div>
-    </div>
-    <div class="pin-reqs pin-collapsible" id="pin-reqs"></div>
-    <div class="pin-unlocks pin-collapsible" id="pin-unlocks"></div>
-    <button class="btn ok" id="btn-pin-validate" style="display:none;">Valider le jalon</button>
-  </div>
-
-  <!-- Pinned Resources Mini-Tracker (hidden when 0 resources pinned) -->
-  <div id="pinned-res" class="panel" style="display:none;">
-    <div class="pin-head">
-      <div class="pin-kicker">
-        <span>Stocks épinglés</span>
-        <span class="pin-sym" id="pin-res-scope">Hub + Silos</span>
-      </div>
-      <div class="pin-head-actions">
-        <button class="btn pin-mini-btn" id="btn-pin-res-open" title="Ouvrir l'Inventaire Global [I]">Stock [I]</button>
-      </div>
-    </div>
-    <div class="pin-res-list" id="pin-res-list"></div>
-  </div>
-</div>
-
-<!-- Right Contextual Inspector (Container contents shown ONLY on click) -->
-<div id="inspector" class="panel">
-  <div class="panel-head">
-    <span id="insp-title">Inspecteur</span>
-    <button class="btn" id="insp-close" style="padding:2px 6px;">✕</button>
-  </div>
-  <div class="insp-body" id="insp-body"></div>
-</div>
-
-<!-- Floating Base Zones Editor Panel [Shift+O] -->
-<div id="zones-panel" class="panel">
-  <div class="panel-head">
-    <span>Zones de Base</span>
-    <div style="display:flex;align-items:center;gap:5px;">
-      <button type="button" class="btn active" id="zones-vis-toggle" style="padding:2px 7px;font-size:10.5px;">Calque : ON [O]</button>
-      <button type="button" class="btn" id="zones-close" style="padding:2px 6px;">✕</button>
-    </div>
-  </div>
-  <div id="zones-body" class="zones-body"></div>
-</div>
-
-<!-- Floating Global Inventory Panel [I] (Hub + Silos across planet or empire) -->
-<div id="stock-panel" class="panel">
-  <div class="panel-head">
-    <div class="stock-head-left">
-      <span>Inventaire Global (Hub + Silos)</span>
-      <div class="tab-group" style="margin-left:8px;">
-        <button type="button" class="btn active" id="stock-scope-planet" style="padding:2px 7px;font-size:11px;">Terra</button>
-        <button type="button" class="btn" id="stock-scope-global" style="display:none;padding:2px 7px;font-size:11px;">Empire</button>
-      </div>
-    </div>
-    <button type="button" class="btn" id="stock-close" style="padding:2px 6px;">✕</button>
-  </div>
-  <div class="stock-toolbar">
-    <div class="stock-cats" id="stock-cats">
-      <button type="button" class="btn active" data-stock-cat="all">Tout</button>
-      <button type="button" class="btn" data-stock-cat="raw">Minerais</button>
-      <button type="button" class="btn" data-stock-cat="metal">Métaux</button>
-      <button type="button" class="btn" data-stock-cat="comp">Composants</button>
-      <button type="button" class="btn" data-stock-cat="adv">Avancé</button>
-    </div>
-    <div class="stock-search-wrap">
-      <input type="text" id="stock-search" class="stats-search" placeholder="Filtrer (Fer, Cir...)" style="width:140px;padding:3px 7px;font-size:11.5px;" />
-      <button type="button" class="btn" id="stock-show-zero" title="Afficher aussi les ressources débloquées avec un stock à 0" style="padding:3px 7px;font-size:11px;">Stocks à 0</button>
-    </div>
-  </div>
-  <div class="stock-meta" id="stock-meta"></div>
-  <div class="stock-grid" id="stock-grid"></div>
-  <div class="stock-detail" id="stock-detail"></div>
-</div>
-
-<!-- Top Center Condensed Telemetry & Action Deck -->
-<div id="hud-deck" class="panel">
-  <div class="hud-row hud-telemetry">
-    <button type="button" class="planet-tag space-locked" id="planet-tag" title="Planète actuelle">Terra · 20°C</button>
-    <div class="chip-wrap" id="wrap-cycle">
-      <div class="chip chip-interactive" id="chip-cycle">☀ 07:12</div>
-      <div class="chip-popover" id="pop-cycle">
-        <div class="chip-pop-title">Cycle Jour / Nuit, Vent & Météo</div>
-        <div class="chip-pop-body" id="pop-cycle-body"></div>
-      </div>
-    </div>
-    <div class="speed-group" title="Vitesse de simulation (Espace = Pause)">
-      <button type="button" class="btn speed-btn" id="btn-speed-0" title="Pause [Espace]">⏸</button>
-      <button type="button" class="btn speed-btn active" id="btn-speed-1" title="Vitesse normale">×1</button>
-      <button type="button" class="btn speed-btn" id="btn-speed-2" title="Vitesse rapide ×2">×2</button>
-    </div>
-    <div class="chip-wrap" id="wrap-power">
-      <div class="chip chip-interactive" id="chip-power">
-        <span id="power-txt">⚡ 2.0/0.0 MW</span>
-        <div class="mini-bar-bg"><div class="mini-bar-fill" id="power-bar" style="width:100%"></div></div>
-      </div>
-      <div class="chip-popover" id="pop-power">
-        <div class="chip-pop-title">Réseau Électrique</div>
-        <div class="chip-pop-body" id="pop-power-body"></div>
-      </div>
-    </div>
-    <div class="chip-wrap" id="wrap-cons">
-      <div class="chip chip-interactive" id="chip-cons">⛏ 100%</div>
-      <div class="chip-popover" id="pop-cons">
-        <div class="chip-pop-title">Épuisement des Gisements</div>
-        <div class="chip-pop-body" id="pop-cons-body"></div>
-        <button class="btn chip-pop-btn" data-open-upgrades="true">Ouvrir Améliorations [T] →</button>
-      </div>
-    </div>
-    <div class="chip-wrap" id="wrap-drones">
-      <div class="chip chip-interactive" id="chip-drones">Drones 0/8</div>
-      <div class="chip-popover" id="pop-drones">
-        <div class="chip-pop-title">Flotte de Drones</div>
-        <div class="chip-pop-body" id="pop-drones-body"></div>
-        <button class="btn chip-pop-btn" data-open-upgrades="true">Améliorer les Drones [T] →</button>
-      </div>
-    </div>
-    <div class="chip-wrap" id="wrap-stock">
-      <div class="chip chip-interactive" id="chip-stock" title="Survol : aperçu rapide · Clic : Inventaire Global Hub + Silos [I]">Stock [I]</div>
-      <div class="chip-popover" id="pop-stock" style="width:320px;">
-        <div class="chip-pop-title">Stocks Disponibles (Hub + Silos)</div>
-        <div class="chip-pop-body" id="pop-stock-body"></div>
-        <button type="button" class="btn chip-pop-btn" id="btn-pop-stock-open">Ouvrir Inventaire Complet [I] →</button>
-      </div>
-    </div>
-    <div class="chip-wrap" id="wrap-alerts" style="display:none;">
-      <div class="chip chip-interactive warn" id="chip-alerts">⚠ 0</div>
-      <div class="chip-popover" id="pop-alerts" style="width:335px;">
-        <div class="chip-pop-title">Centre d'Alertes Multi-Planètes</div>
-        <div class="chip-pop-body" id="pop-alerts-body"></div>
-      </div>
-    </div>
-  </div>
-
-  <div class="hud-row hud-actions">
-    <button class="btn hud-btn" id="btn-tech" title="Progression : Arbre Tech, Améliorations, Tableau Périodique, Encyclopédie & Succès [T]">
-      <span id="tech-dot" class="ready-dot" style="display:none;"></span>
-      Tech [T]
-    </button>
-    <button class="btn hud-btn" id="btn-space" style="display:none;" title="Carte Spatiale [M]">Système [M]</button>
-    <button class="btn hud-btn" id="btn-stats" title="Tableau de bord de production & consommation en direct [P]">Stats [P]</button>
-    <button class="btn hud-btn" id="btn-codex" title="Encyclopédie des recettes et ressources débloquées [G]">Codex [G]</button>
-    <button class="btn hud-btn" id="btn-craft" title="Fabrication manuelle simple [F]">Craft [F]</button>
-    <span class="hud-sep" aria-hidden="true"></span>
-    <button class="btn hud-btn" id="btn-elec" title="Calque Réseau Électrique [E]">Élec [E]</button>
-    <button class="btn hud-btn" id="btn-heat" title="Calque Thermique [H]">Therm [H]</button>
-    <button class="btn hud-btn" id="btn-zones" title="Zones de Base : dessiner & nommer des zones (touche O : afficher/masquer)">Zones [O]</button>
-    <button class="btn hud-btn" id="btn-alt" title="Afficher recettes et filtres [Alt]">Alt</button>
-    <span class="hud-sep" aria-hidden="true"></span>
-    <button class="btn hud-btn" id="btn-tuto" title="Tutoriels & Guides rencontrés [?]">Tuto</button>
-    <button class="btn hud-btn" id="btn-sfx" title="Activer / Couper les effets sonores">Son</button>
-    <button class="btn hud-btn" id="btn-save" title="Sauvegarder / Export JSON">Sauv.</button>
-  </div>
-</div>
-
-<!-- Bottom Categorized Dock -->
-<div id="bottom-wrap">
-  <div id="dock" class="panel">
-    <div class="dock-cats" id="dock-cats"></div>
-    <div class="dock-items" id="dock-items"></div>
-  </div>
-</div>
-
-<!-- Bottom-Right Interactive Minimap -->
-<div id="minimap-wrap" class="panel">
-  <canvas id="minimap" width="148" height="148"></canvas>
-  <div class="minimap-foot">
-    <span id="perf-text">60 UPS | 60 FPS</span>
-    <span id="coords-text">0, 0</span>
-  </div>
-</div>
-
-<!-- World Hover Tooltip -->
-<div id="world-tooltip" class="panel"></div>
-
-<!-- Sorter Placement Resource Picker -->
-<div id="sorter-picker" class="panel"></div>
-
-<!-- Contextual Tutorial Pop-up (Bottom-Left, non-blocking) -->
-<div id="tutorial-popup" class="panel"></div>
-
-<!-- Toasts -->
-<div id="toast-box"></div>
-
-<!-- Progression Modal (3 Tabs: Arbre Technologique, Améliorations, Tableau Périodique) -->
-<div id="modal-tech" class="modal-backdrop">
-  <div class="tech-modal panel">
-    <div class="modal-header">
-      <div class="tab-group">
-        <button class="btn active" id="tab-tree">1. Arbre Technologique</button>
-        <button class="btn" id="tab-upgrades">2. Améliorations</button>
-        <button class="btn" id="tab-ptable">3. Tableau Périodique</button>
-        <button class="btn" id="tab-codex">4. Encyclopédie</button>
-        <button class="btn" id="tab-tutorials">5. Tutoriels</button>
-        <button class="btn" id="tab-achievements">6. Succès</button>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px;">
-        <span id="tech-hint" style="font-size:11px;color:var(--text-2);">Glisser pour déplacer · Molette pour zoomer</span>
-        <button class="btn" data-close-modal>Fermer [Échap]</button>
-      </div>
-    </div>
-    <div class="modal-main">
-      <div id="tech-viewport">
-        <div id="tech-stage">
-          <svg id="tech-svg"></svg>
-          <div id="tech-nodes"></div>
+  <!-- Left Floating Trackers Stack (Pinned Tech + Pinned Resources; both hidden when empty) -->
+  <div id="left-trackers">
+    <div id="pinned-tech" class="panel" style="display:none;">
+      <div class="pin-head">
+        <div class="pin-kicker">
+          <span>Objectif épinglé</span>
+          <span class="pin-sym" id="pin-sym"></span>
+        </div>
+        <div class="pin-head-actions">
+          <button class="btn pin-mini-btn" id="btn-pin-open" title="Voir dans l'arbre technologique">Arbre</button>
+          <button class="btn pin-mini-btn" id="btn-pin-toggle" title="Réduire / Déplier">−</button>
+          <button class="btn pin-mini-btn" id="btn-pin-unpin" title="Désépingler cet objectif">✕</button>
         </div>
       </div>
-      <div id="tech-detail"></div>
-      <div id="upgrades-view"></div>
-      <div id="ptable-view"></div>
-      <div id="codex-view"></div>
-      <div id="tutorials-view"></div>
-      <div id="achievements-view"></div>
+      <div class="pin-title-row">
+        <div class="pin-title" id="pin-title"></div>
+        <span class="pin-pct" id="pin-pct"></span>
+      </div>
+      <div class="pin-collapsible">
+        <div class="bar-bg">
+          <div class="bar-fill" id="pin-bar" style="width:0%;background:var(--ok)"></div>
+        </div>
+      </div>
+      <div class="pin-reqs pin-collapsible" id="pin-reqs"></div>
+      <div class="pin-unlocks pin-collapsible" id="pin-unlocks"></div>
+      <button class="btn ok" id="btn-pin-validate" style="display:none;">Valider le jalon</button>
+    </div>
+
+    <!-- Pinned Resources Mini-Tracker (hidden when 0 resources pinned) -->
+    <div id="pinned-res" class="panel" style="display:none;">
+      <div class="pin-head">
+        <div class="pin-kicker">
+          <span>Stocks épinglés</span>
+          <span class="pin-sym" id="pin-res-scope">Hub + Silos</span>
+        </div>
+        <div class="pin-head-actions">
+          <button class="btn pin-mini-btn" id="btn-pin-res-open" title="Ouvrir l'Inventaire Global [I]">Stock
+            [I]</button>
+        </div>
+      </div>
+      <div class="pin-res-list" id="pin-res-list"></div>
     </div>
   </div>
-</div>
 
-<!-- Space Map Modal (Solar System & Galaxy) -->
-<div id="modal-space" class="modal-backdrop">
-  <div class="space-modal panel">
-    <div class="modal-header">
-      <div class="tab-group">
-        <button class="btn active" id="tab-space-system">1. Système Solaire</button>
-        <button class="btn" id="tab-space-galaxy" style="display:none;">2. Galaxie</button>
-        <button class="btn" id="tab-space-universe" style="display:none;">3. Univers</button>
-      </div>
-      <div class="space-jumps" id="space-planet-jumps"></div>
-      <button class="btn" data-close-modal>Fermer [Échap]</button>
+  <!-- Right Contextual Inspector (Container contents shown ONLY on click) -->
+  <div id="inspector" class="panel">
+    <div class="panel-head">
+      <span id="insp-title">Inspecteur</span>
+      <button class="btn" id="insp-close" style="padding:2px 6px;">✕</button>
     </div>
-    <div class="modal-main">
-      <div class="space-canvas-wrap">
-        <canvas id="space-canvas"></canvas>
+    <div class="insp-body" id="insp-body"></div>
+  </div>
+
+  <!-- Floating Base Zones Editor Panel [Shift+O] -->
+  <div id="zones-panel" class="panel">
+    <div class="panel-head">
+      <span>Zones de Base</span>
+      <div style="display:flex;align-items:center;gap:5px;">
+        <button type="button" class="btn active" id="zones-vis-toggle" style="padding:2px 7px;font-size:10.5px;">Calque
+          : ON [O]</button>
+        <button type="button" class="btn" id="zones-close" style="padding:2px 6px;">✕</button>
       </div>
-      <div id="space-detail"></div>
+    </div>
+    <div id="zones-body" class="zones-body"></div>
+  </div>
+
+  <!-- Floating Global Inventory Panel [I] (Hub + Silos across planet or empire) -->
+  <div id="stock-panel" class="panel">
+    <div class="panel-head">
+      <div class="stock-head-left">
+        <span>Inventaire Global (Hub + Silos)</span>
+        <div class="tab-group" style="margin-left:8px;">
+          <button type="button" class="btn active" id="stock-scope-planet"
+            style="padding:2px 7px;font-size:11px;">Terra</button>
+          <button type="button" class="btn" id="stock-scope-global"
+            style="display:none;padding:2px 7px;font-size:11px;">Empire</button>
+        </div>
+      </div>
+      <button type="button" class="btn" id="stock-close" style="padding:2px 6px;">✕</button>
+    </div>
+    <div class="stock-toolbar">
+      <div class="stock-cats" id="stock-cats">
+        <button type="button" class="btn active" data-stock-cat="all">Tout</button>
+        <button type="button" class="btn" data-stock-cat="raw">Minerais</button>
+        <button type="button" class="btn" data-stock-cat="metal">Métaux</button>
+        <button type="button" class="btn" data-stock-cat="comp">Composants</button>
+        <button type="button" class="btn" data-stock-cat="adv">Avancé</button>
+      </div>
+      <div class="stock-search-wrap">
+        <input type="text" id="stock-search" class="stats-search" placeholder="Filtrer (Fer, Cir...)"
+          style="width:140px;padding:3px 7px;font-size:11.5px;" />
+        <button type="button" class="btn" id="stock-show-zero"
+          title="Afficher aussi les ressources débloquées avec un stock à 0"
+          style="padding:3px 7px;font-size:11px;">Stocks à 0</button>
+      </div>
+    </div>
+    <div class="stock-meta" id="stock-meta"></div>
+    <div class="stock-grid" id="stock-grid"></div>
+    <div class="stock-detail" id="stock-detail"></div>
+  </div>
+
+  <!-- Top Center Condensed Telemetry & Action Deck -->
+  <div id="hud-deck" class="panel">
+    <div class="hud-row hud-telemetry">
+      <button type="button" class="planet-tag space-locked" id="planet-tag" title="Planète actuelle">Terra ·
+        20°C</button>
+      <div class="chip-wrap" id="wrap-cycle">
+        <div class="chip chip-interactive" id="chip-cycle">☀ 07:12</div>
+        <div class="chip-popover" id="pop-cycle">
+          <div class="chip-pop-title">Cycle Jour / Nuit, Vent & Météo</div>
+          <div class="chip-pop-body" id="pop-cycle-body"></div>
+        </div>
+      </div>
+      <div class="speed-group" title="Vitesse de simulation (Espace = Pause)">
+        <button type="button" class="btn speed-btn" id="btn-speed-0" title="Pause [Espace]">⏸</button>
+        <button type="button" class="btn speed-btn active" id="btn-speed-1" title="Vitesse normale">×1</button>
+        <button type="button" class="btn speed-btn" id="btn-speed-2" title="Vitesse rapide ×2">×2</button>
+      </div>
+      <div class="chip-wrap" id="wrap-power">
+        <div class="chip chip-interactive" id="chip-power">
+          <span id="power-txt">⚡ 2.0/0.0 MW</span>
+          <div class="mini-bar-bg">
+            <div class="mini-bar-fill" id="power-bar" style="width:100%"></div>
+          </div>
+        </div>
+        <div class="chip-popover" id="pop-power">
+          <div class="chip-pop-title">Réseau Électrique</div>
+          <div class="chip-pop-body" id="pop-power-body"></div>
+        </div>
+      </div>
+      <div class="chip-wrap" id="wrap-cons">
+        <div class="chip chip-interactive" id="chip-cons">⛏ 100%</div>
+        <div class="chip-popover" id="pop-cons">
+          <div class="chip-pop-title">Épuisement des Gisements</div>
+          <div class="chip-pop-body" id="pop-cons-body"></div>
+          <button class="btn chip-pop-btn" data-open-upgrades="true">Ouvrir Améliorations [T] →</button>
+        </div>
+      </div>
+      <div class="chip-wrap" id="wrap-drones">
+        <div class="chip chip-interactive" id="chip-drones">Drones 0/8</div>
+        <div class="chip-popover" id="pop-drones">
+          <div class="chip-pop-title">Flotte de Drones</div>
+          <div class="chip-pop-body" id="pop-drones-body"></div>
+          <button class="btn chip-pop-btn" data-open-upgrades="true">Améliorer les Drones [T] →</button>
+        </div>
+      </div>
+      <div class="chip-wrap" id="wrap-stock">
+        <div class="chip chip-interactive" id="chip-stock"
+          title="Survol : aperçu rapide · Clic : Inventaire Global Hub + Silos [I]">Stock [I]</div>
+        <div class="chip-popover" id="pop-stock" style="width:320px;">
+          <div class="chip-pop-title">Stocks Disponibles (Hub + Silos)</div>
+          <div class="chip-pop-body" id="pop-stock-body"></div>
+          <button type="button" class="btn chip-pop-btn" id="btn-pop-stock-open">Ouvrir Inventaire Complet [I]
+            →</button>
+        </div>
+      </div>
+      <div class="chip-wrap" id="wrap-alerts" style="display:none;">
+        <div class="chip chip-interactive warn" id="chip-alerts">⚠ 0</div>
+        <div class="chip-popover" id="pop-alerts" style="width:335px;">
+          <div class="chip-pop-title">Centre d'Alertes Multi-Planètes</div>
+          <div class="chip-pop-body" id="pop-alerts-body"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="hud-row hud-actions">
+      <button class="btn hud-btn" id="btn-tech"
+        title="Progression : Arbre Tech, Améliorations, Tableau Périodique, Encyclopédie & Succès [T]">
+        <span id="tech-dot" class="ready-dot" style="display:none;"></span>
+        Tech [T]
+      </button>
+      <button class="btn hud-btn" id="btn-space" style="display:none;" title="Carte Spatiale [M]">Système [M]</button>
+      <button class="btn hud-btn" id="btn-stats"
+        title="Tableau de bord de production & consommation en direct [P]">Stats [P]</button>
+      <button class="btn hud-btn" id="btn-codex" title="Encyclopédie des recettes et ressources débloquées [G]">Codex
+        [G]</button>
+      <button class="btn hud-btn" id="btn-craft" title="Fabrication manuelle simple [F]">Craft [F]</button>
+      <span class="hud-sep" aria-hidden="true"></span>
+      <button class="btn hud-btn" id="btn-elec" title="Calque Réseau Électrique [E]">Élec [E]</button>
+      <button class="btn hud-btn" id="btn-heat" title="Calque Thermique [H]">Therm [H]</button>
+      <button class="btn hud-btn" id="btn-zones"
+        title="Zones de Base : dessiner & nommer des zones (touche O : afficher/masquer)">Zones [O]</button>
+      <button class="btn hud-btn" id="btn-alt" title="Afficher recettes et filtres [Alt]">Alt</button>
+      <span class="hud-sep" aria-hidden="true"></span>
+      <button class="btn hud-btn" id="btn-tuto" title="Tutoriels & Guides rencontrés [?]">Tuto</button>
+      <button class="btn hud-btn" id="btn-sfx" title="Activer / Couper les effets sonores">Son</button>
+      <button class="btn hud-btn" id="btn-save" title="Sauvegarder / Export JSON">Sauv.</button>
     </div>
   </div>
-</div>
 
-<!-- Production Dashboard Modal [P] -->
-<div id="modal-stats" class="modal-backdrop">
-  <div class="stats-modal panel">
-    <div class="modal-header">
-      <div class="tab-group">
-        <button class="btn active" id="tab-stats-planet">Planète</button>
-        <button class="btn" id="tab-stats-global" style="display:none;">Empire Global</button>
-        <button class="btn" id="tab-stats-routes" style="display:none;">Routes Spatiales</button>
+  <!-- Bottom Categorized Dock -->
+  <div id="bottom-wrap">
+    <div id="dock" class="panel">
+      <div class="dock-cats" id="dock-cats"></div>
+      <div class="dock-items" id="dock-items"></div>
+    </div>
+  </div>
+
+  <!-- Bottom-Right Interactive Minimap -->
+  <div id="minimap-wrap" class="panel">
+    <canvas id="minimap" width="148" height="148"></canvas>
+    <div class="minimap-foot">
+      <span id="perf-text">60 UPS | 60 FPS</span>
+      <span id="coords-text">0, 0</span>
+    </div>
+  </div>
+
+  <!-- World Hover Tooltip -->
+  <div id="world-tooltip" class="panel"></div>
+
+  <!-- Sorter Placement Resource Picker -->
+  <div id="sorter-picker" class="panel"></div>
+
+  <!-- Contextual Tutorial Pop-up (Bottom-Left, non-blocking) -->
+  <div id="tutorial-popup" class="panel"></div>
+
+  <!-- Toasts -->
+  <div id="toast-box"></div>
+
+  <!-- Progression Modal (3 Tabs: Arbre Technologique, Améliorations, Tableau Périodique) -->
+  <div id="modal-tech" class="modal-backdrop">
+    <div class="tech-modal panel">
+      <div class="modal-header">
+        <div class="tab-group">
+          <button class="btn active" id="tab-tree">1. Arbre Technologique</button>
+          <button class="btn" id="tab-upgrades">2. Améliorations</button>
+          <button class="btn" id="tab-ptable">3. Tableau Périodique</button>
+          <button class="btn" id="tab-codex">4. Encyclopédie</button>
+          <button class="btn" id="tab-tutorials">5. Tutoriels</button>
+          <button class="btn" id="tab-achievements">6. Succès</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span id="tech-hint" style="font-size:11px;color:var(--text-2);">Glisser pour déplacer · Molette pour
+            zoomer</span>
+          <button class="btn" data-close-modal>Fermer [Échap]</button>
+        </div>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <input id="stats-search" class="stats-input" type="text" placeholder="Filtrer ressource..." />
-        <select id="stats-sort" class="stats-select">
-          <option value="activity">Trier : Activité</option>
-          <option value="prod">Trier : Production</option>
-          <option value="cons">Trier : Consommation</option>
-          <option value="deficit">Trier : Déficit</option>
-        </select>
+      <div class="modal-main">
+        <div id="tech-viewport">
+          <div id="tech-stage">
+            <svg id="tech-svg"></svg>
+            <div id="tech-nodes"></div>
+          </div>
+        </div>
+        <div id="tech-detail"></div>
+        <div id="upgrades-view"></div>
+        <div id="ptable-view"></div>
+        <div id="codex-view"></div>
+        <div id="tutorials-view"></div>
+        <div id="achievements-view"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Space Map Modal (Solar System & Galaxy) -->
+  <div id="modal-space" class="modal-backdrop">
+    <div class="space-modal panel">
+      <div class="modal-header">
+        <div class="tab-group">
+          <button class="btn active" id="tab-space-system">1. Système Solaire</button>
+          <button class="btn" id="tab-space-galaxy" style="display:none;">2. Galaxie</button>
+          <button class="btn" id="tab-space-universe" style="display:none;">3. Univers</button>
+        </div>
+        <div class="space-jumps" id="space-planet-jumps"></div>
         <button class="btn" data-close-modal>Fermer [Échap]</button>
       </div>
+      <div class="modal-main">
+        <div class="space-canvas-wrap">
+          <canvas id="space-canvas"></canvas>
+        </div>
+        <div id="space-detail"></div>
+      </div>
     </div>
-    <div class="stats-kpis" id="stats-kpis"></div>
-    <div class="stats-body" id="stats-body"></div>
   </div>
-</div>
 
-<!-- Save Modal -->
-<div id="modal-save" class="modal-backdrop">
-  <div class="save-modal panel">
-    <div class="panel-head" style="margin:-14px -14px 12px -14px;">
-      <span>Sauvegarde & Transfert JSON</span>
-      <button class="btn" data-close-modal>Fermer</button>
+  <!-- Production Dashboard Modal [P] -->
+  <div id="modal-stats" class="modal-backdrop">
+    <div class="stats-modal panel">
+      <div class="modal-header">
+        <div class="tab-group">
+          <button class="btn active" id="tab-stats-planet">Planète</button>
+          <button class="btn" id="tab-stats-global" style="display:none;">Empire Global</button>
+          <button class="btn" id="tab-stats-routes" style="display:none;">Routes Spatiales</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <input id="stats-search" class="stats-input" type="text" placeholder="Filtrer ressource..." />
+          <select id="stats-sort" class="stats-select">
+            <option value="activity">Trier : Activité</option>
+            <option value="prod">Trier : Production</option>
+            <option value="cons">Trier : Consommation</option>
+            <option value="deficit">Trier : Déficit</option>
+          </select>
+          <button class="btn" data-close-modal>Fermer [Échap]</button>
+        </div>
+      </div>
+      <div class="stats-kpis" id="stats-kpis"></div>
+      <div class="stats-body" id="stats-body"></div>
     </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-      <button class="btn ok" id="btn-do-save">Sauvegarder</button>
-      <button class="btn" id="btn-do-export">Exporter JSON</button>
-      <button class="btn" id="btn-do-copy">Copier JSON</button>
-      <button class="btn" id="btn-do-import">Importer JSON</button>
-      <button class="btn crit" id="btn-do-reset">Nouvelle Carte</button>
-    </div>
-    <textarea id="save-json" class="json-box" placeholder="Exportez ou collez une sauvegarde JSON..."></textarea>
   </div>
-</div>
 
-<!-- Floating Item Tooltip -->
-<div id="item-tooltip" class="panel" style="display:none;"></div>
+  <!-- Save Modal -->
+  <div id="modal-save" class="modal-backdrop">
+    <div class="save-modal panel">
+      <div class="panel-head" style="margin:-14px -14px 12px -14px;">
+        <span>Sauvegarde & Transfert JSON</span>
+        <button class="btn" data-close-modal>Fermer</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+        <button class="btn ok" id="btn-do-save">Sauvegarder</button>
+        <button class="btn" id="btn-do-export">Exporter JSON</button>
+        <button class="btn" id="btn-do-copy">Copier JSON</button>
+        <button class="btn" id="btn-do-import">Importer JSON</button>
+        <button class="btn crit" id="btn-do-reset">Nouvelle Carte</button>
+      </div>
+      <textarea id="save-json" class="json-box" placeholder="Exportez ou collez une sauvegarde JSON..."></textarea>
+    </div>
+  </div>
 
-<script type="module" src="src/main.js?v=59"></script>
+  <!-- Floating Item Tooltip -->
+  <div id="item-tooltip" class="panel" style="display:none;"></div>
+
+  <script type="module" src="src/main.js?v=59"></script>
 </body>
+
 </html>
