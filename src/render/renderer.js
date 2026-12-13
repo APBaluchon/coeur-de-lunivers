@@ -1,0 +1,2743 @@
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=57';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=57';
+import {
+  BUILDINGS, getFamily, isBeltType, isSorterType, isMinerType
+} from '../data/buildings.js?v=57';
+import { RECIPES } from '../data/recipes.js?v=57';
+import { BIOMES } from '../data/universe.js?v=57';
+import { keyXY, heatIdx } from '../core/math.js?v=57';
+import { State } from '../core/state.js?v=57';
+import { getPlanetDayState } from '../core/planets.js?v=57';
+import { Sim } from '../sim/simulation.js?v=57';
+import { getSplitterPorts } from '../sim/entities.js?v=57';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=57';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=57';
+import { isFootprintCoveredByPower } from '../sim/diagnostics.js?v=57';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=57';
+import { computeBeltPath } from '../sim/beltPath.js?v=57';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=57';
+import { Atlas } from './atlas.js?v=57';
+import { canvas, ctx, Cam } from './camera.js?v=57';
+
+const BUILDING_PALETTE = {
+  hub:       ['#363d4a', '#7cd2f5', '#1d222b'],
+  miner:     ['#3c4350', '#181b21', '#222730'],
+  pump:      ['#2d4152', '#131d26', '#182936'],
+  furnace:   ['#453c3c', '#18161a', '#231c1e'],
+  assembler: ['#38434a', '#181c21', '#1f262c'],
+  chemplant: ['#28403e', '#121f1e', '#162827'],
+  pylon:     ['#343a46', '#181b21', '#20242c'],
+  wind:      ['#364654', '#18212b', '#22303d'],
+  coalgen:     ['#3e3b3f', '#18171c', '#222026'],
+  solar:       ['#28374a', '#151c26', '#193252'],
+  accumulator: ['#263838', '#151f20', '#1a2c2b'],
+  geothermal:  ['#4a2c26', '#1c1212', '#2b1917'],
+  nuclear:     ['#223d35', '#101c19', '#162b26'],
+  splitter:    ['#2b3340', '#151920', '#1d242e'],
+  radiator:       ['#3c444f', '#181c22', '#232933'],
+  dyson_receiver: ['#3d3221', '#f5c96b', '#241c13'],
+  silo:           ['#3e444f', '#181b21', '#242933'],
+  orbital_hub: ['#2d3448', '#8c7ae6', '#191f2e']
+};
+
+const FLUID_ITEMS = new Set(['h2o', 'oil', 'h2cell', 'fuel', 'cryo', 'lube']);
+const GEAR_ITEMS = new Set(['gear', 'motor']);
+const CIRCUIT_ITEMS = new Set(['circuit', 'aicore', 'overclock', 'condenser']);
+const GEM_ITEMS = new Set(['quartz', 'lens', 'laser', 'diamond']);
+const CORE_ITEMS = new Set(['supra', 'magcon', 'isotope', 'antimatter', 'probe', 'telescope', 'singularity']);
+
+function traceRoundedRect(x, y, w, h, rTL, rTR, rBR, rBL) {
+  ctx.beginPath();
+  ctx.moveTo(x + rTL, y);
+  ctx.lineTo(x + w - rTR, y);
+  if (rTR > 0) ctx.quadraticCurveTo(x + w, y, x + w, y + rTR);
+  ctx.lineTo(x + w, y + h - rBR);
+  if (rBR > 0) ctx.quadraticCurveTo(x + w, y + h, x + w - rBR, y + h);
+  ctx.lineTo(x + rBL, y + h);
+  if (rBL > 0) ctx.quadraticCurveTo(x, y + h, x, y + h - rBL);
+  ctx.lineTo(x, y + rTL);
+  if (rTL > 0) ctx.quadraticCurveTo(x, y, x + rTL, y);
+  ctx.closePath();
+}
+
+function traceLiquidPerimeter(sx, sy, szX, szY, n, e, s, w, nw, ne, se, sw, pad, rad) {
+  const x0 = w ? sx : sx + pad;
+  const y0 = n ? sy : sy + pad;
+  const x1 = e ? sx + szX : sx + szX - pad;
+  const y1 = s ? sy + szY : sy + szY - pad;
+
+  const cvxTL = !n && !w;
+  const cvxTR = !n && !e;
+  const cvxBR = !s && !e;
+  const cvxBL = !s && !w;
+  const cncTL = n && w && !nw;
+  const cncTR = n && e && !ne;
+  const cncBR = s && e && !se;
+  const cncBL = s && w && !sw;
+
+  ctx.beginPath();
+  // Start after TL corner on top edge
+  if (cvxTL) ctx.moveTo(x0 + rad, y0);
+  else if (cncTL) ctx.moveTo(sx + pad, sy);
+  else ctx.moveTo(x0, y0);
+
+  // Top edge -> TR corner
+  if (cvxTR) {
+    ctx.lineTo(x1 - rad, y0);
+    ctx.quadraticCurveTo(x1, y0, x1, y0 + rad);
+  } else if (cncTR) {
+    ctx.lineTo(sx + szX - pad, sy);
+    ctx.arc(sx + szX, sy, pad, Math.PI, Math.PI * 0.5, true);
+  } else {
+    ctx.lineTo(x1, y0);
+  }
+
+  // Right edge -> BR corner
+  if (cvxBR) {
+    ctx.lineTo(x1, y1 - rad);
+    ctx.quadraticCurveTo(x1, y1, x1 - rad, y1);
+  } else if (cncBR) {
+    ctx.lineTo(sx + szX, sy + szY - pad);
+    ctx.arc(sx + szX, sy + szY, pad, Math.PI * 1.5, Math.PI, true);
+  } else {
+    ctx.lineTo(x1, y1);
+  }
+
+  // Bottom edge -> BL corner
+  if (cvxBL) {
+    ctx.lineTo(x0 + rad, y1);
+    ctx.quadraticCurveTo(x0, y1, x0, y1 - rad);
+  } else if (cncBL) {
+    ctx.lineTo(sx + pad, sy + szY);
+    ctx.arc(sx, sy + szY, pad, 0, Math.PI * 1.5, true);
+  } else {
+    ctx.lineTo(x0, y1);
+  }
+
+  // Left edge -> TL corner
+  if (cvxTL) {
+    ctx.lineTo(x0, y0 + rad);
+    ctx.quadraticCurveTo(x0, y0, x0 + rad, y0);
+  } else if (cncTL) {
+    ctx.lineTo(sx, sy + pad);
+    ctx.arc(sx, sy, pad, Math.PI * 0.5, 0, true);
+  } else {
+    ctx.lineTo(x0, y0);
+  }
+
+  ctx.closePath();
+}
+
+function traceExposedLiquidEdges(sx, sy, szX, szY, n, e, s, w, nw, ne, se, sw, pad, rad) {
+  const x0 = w ? sx : sx + pad;
+  const y0 = n ? sy : sy + pad;
+  const x1 = e ? sx + szX : sx + szX - pad;
+  const y1 = s ? sy + szY : sy + szY - pad;
+  const rTL = (!n && !w) ? rad : 0;
+  const rTR = (!n && !e) ? rad : 0;
+  const rBR = (!s && !e) ? rad : 0;
+  const rBL = (!s && !w) ? rad : 0;
+
+  ctx.beginPath();
+  // Exposed straight edges & outer convex corners
+  if (!n) {
+    ctx.moveTo(x0 + rTL, y0);
+    ctx.lineTo(x1 - rTR, y0);
+    if (!e && rTR > 0) ctx.quadraticCurveTo(x1, y0, x1, y0 + rTR);
+  }
+  if (!e) {
+    ctx.moveTo(x1, y0 + rTR);
+    ctx.lineTo(x1, y1 - rBR);
+    if (!s && rBR > 0) ctx.quadraticCurveTo(x1, y1, x1 - rBR, y1);
+  }
+  if (!s) {
+    ctx.moveTo(x1 - rBR, y1);
+    ctx.lineTo(x0 + rBL, y1);
+    if (!w && rBL > 0) ctx.quadraticCurveTo(x0, y1, x0, y1 - rBL);
+  }
+  if (!w) {
+    ctx.moveTo(x0, y1 - rBL);
+    ctx.lineTo(x0, y0 + rTL);
+    if (!n && rTL > 0) ctx.quadraticCurveTo(x0, y0, x0 + rTL, y0);
+  }
+  // Exposed inner concave corner arcs (exact tangent join with straight neighbor banks!)
+  if (n && w && !nw) {
+    ctx.moveTo(sx, sy + pad);
+    ctx.arc(sx, sy, pad, Math.PI * 0.5, 0, true);
+  }
+  if (n && e && !ne) {
+    ctx.moveTo(sx + szX - pad, sy);
+    ctx.arc(sx + szX, sy, pad, Math.PI, Math.PI * 0.5, true);
+  }
+  if (s && e && !se) {
+    ctx.moveTo(sx + szX, sy + szY - pad);
+    ctx.arc(sx + szX, sy + szY, pad, Math.PI * 1.5, Math.PI, true);
+  }
+  if (s && w && !sw) {
+    ctx.moveTo(sx + pad, sy + szY);
+    ctx.arc(sx, sy + szY, pad, 0, Math.PI * 1.5, true);
+  }
+}
+
+function drawLiquidBank(tx, ty, sx, sy, szX, szY, type) {
+  const same = (x, y) => State.ores.get(keyXY(x, y))?.type === type;
+  const n = same(tx, ty - 1);
+  const e = same(tx + 1, ty);
+  const s = same(tx, ty + 1);
+  const w = same(tx - 1, ty);
+  const nw = same(tx - 1, ty - 1);
+  const ne = same(tx + 1, ty - 1);
+  const se = same(tx + 1, ty + 1);
+  const sw = same(tx - 1, ty + 1);
+  if (n && e && s && w && nw && ne && se && sw) return;
+
+  const sz = Math.min(szX, szY);
+  const pad = Math.max(2, Math.round(sz * 0.09));
+  const bank = Math.max(2, Math.round(sz * 0.09));
+  const rad = sz * 0.36;
+  ctx.save();
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = type === 'h2o' ? '#0d1f2d' : '#0d0b12';
+  ctx.lineWidth = bank * 2;
+  traceExposedLiquidEdges(sx, sy, szX, szY, n, e, s, w, nw, ne, se, sw, pad, rad);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawLiquidTile(tx, ty, sx, sy, szX, szY, type, t) {
+  const same = (x, y) => State.ores.get(keyXY(x, y))?.type === type;
+  const n = same(tx, ty - 1);
+  const e = same(tx + 1, ty);
+  const s = same(tx, ty + 1);
+  const w = same(tx - 1, ty);
+  const nw = same(tx - 1, ty - 1);
+  const ne = same(tx + 1, ty - 1);
+  const se = same(tx + 1, ty + 1);
+  const sw = same(tx - 1, ty + 1);
+  const allOrtho = n && e && s && w;
+  const allDiag = nw && ne && se && sw;
+
+  const sz = Math.min(szX, szY);
+  const pad = Math.max(2, Math.round(sz * 0.09));
+  const rad = sz * 0.36;
+  const isWater = type === 'h2o';
+
+  // 1. Unified continuous liquid body (with exact concave notches at inner corners!)
+  ctx.fillStyle = isWater ? '#195b7e' : '#14131b';
+  traceLiquidPerimeter(sx, sy, szX, szY, n, e, s, w, nw, ne, se, sw, pad, rad);
+  ctx.fill();
+
+  // 2. Soft feathered deep-basin shading in interior tiles (no blocky grid steps)
+  if (allOrtho && allDiag) {
+    const grad = ctx.createRadialGradient(
+      sx + szX * 0.5, sy + szY * 0.5, sz * 0.05,
+      sx + szX * 0.5, sy + szY * 0.5, sz * 0.85
+    );
+    if (isWater) {
+      grad.addColorStop(0, 'rgba(9, 41, 62, 0.42)');
+      grad.addColorStop(1, 'rgba(9, 41, 62, 0)');
+    } else {
+      grad.addColorStop(0, 'rgba(5, 4, 9, 0.48)');
+      grad.addColorStop(1, 'rgba(5, 4, 9, 0)');
+    }
+    ctx.fillStyle = grad;
+    ctx.fillRect(sx, sy, szX, szY);
+  }
+
+  // 3. Opaque coastal shelf & shoreline foam stroked ONLY on exposed edges + concave arcs (zero alpha-doubling!)
+  if (!allOrtho || !allDiag) {
+    ctx.save();
+    traceLiquidPerimeter(sx, sy, szX, szY, n, e, s, w, nw, ne, se, sw, pad, rad);
+    ctx.clip();
+
+    ctx.lineCap = 'butt';
+    ctx.lineJoin = 'round';
+    traceExposedLiquidEdges(sx, sy, szX, szY, n, e, s, w, nw, ne, se, sw, pad, rad);
+    ctx.strokeStyle = isWater ? '#297ba1' : '#231f2e';
+    ctx.lineWidth = Math.max(3, sz * 0.24);
+    ctx.stroke();
+
+    traceExposedLiquidEdges(sx, sy, szX, szY, n, e, s, w, nw, ne, se, sw, pad, rad);
+    ctx.strokeStyle = isWater ? '#69bee0' : '#3a334c';
+    ctx.lineWidth = Math.max(1.4, sz * 0.07);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 4. Organic, grid-breaking animated surface caustics / oil iridescence
+  if (sz >= 13) {
+    const h1 = Math.abs(Math.sin(tx * 12.9898 + ty * 78.233) * 43758.5453) % 1;
+    const h2 = Math.abs(Math.sin(tx * 39.346 + ty * 11.135) * 24634.6345) % 1;
+    ctx.save();
+    traceLiquidPerimeter(sx, sy, szX, szY, n, e, s, w, nw, ne, se, sw, pad, rad);
+    ctx.clip();
+
+    if (isWater) {
+      const drift = Math.sin(t * 1.35 + tx * 0.65 + ty * 0.9 + h1 * 6.28) * sz * 0.14;
+      const alpha = 0.16 + 0.14 * Math.sin(t * 2.0 + h2 * 6.28);
+      if (h1 > 0.28) {
+        const wy = sy + szY * (0.22 + h2 * 0.56);
+        const wLen = szX * (0.28 + h1 * 0.32);
+        const wx = sx + szX * (0.14 + (1 - h1) * 0.35) + drift;
+        ctx.strokeStyle = `rgba(175, 234, 255, ${alpha.toFixed(2)})`;
+        ctx.lineWidth = Math.max(1, sz * 0.042);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(wx, wy);
+        ctx.quadraticCurveTo(wx + wLen * 0.5, wy - sz * 0.045, wx + wLen, wy);
+        ctx.stroke();
+      }
+      if (h2 > 0.68) {
+        const spark = Math.max(0, Math.sin(t * 2.6 + h1 * 12.0));
+        if (spark > 0.45) {
+          ctx.fillStyle = `rgba(225, 248, 255, ${((spark - 0.45) * 0.75).toFixed(2)})`;
+          ctx.fillRect(sx + szX * (0.25 + h1 * 0.5) + drift * 0.4, sy + szY * (0.25 + (1 - h2) * 0.5), Math.max(2, sz * 0.09), Math.max(1.2, sz * 0.045));
+        }
+      }
+    } else {
+      const drift = Math.sin(t * 0.65 + tx * 0.8 + ty * 0.6 + h1 * 6.28) * sz * 0.12;
+      if (h1 > 0.25) {
+        ctx.strokeStyle = h2 > 0.5 ? 'rgba(136, 98, 190, 0.34)' : 'rgba(72, 156, 170, 0.30)';
+        ctx.lineWidth = Math.max(1.4, sz * 0.065);
+        ctx.lineCap = 'round';
+        const wy = sy + szY * (0.24 + h2 * 0.52);
+        const wx = sx + szX * 0.14 + drift;
+        ctx.beginPath();
+        ctx.moveTo(wx, wy);
+        ctx.quadraticCurveTo(wx + szX * 0.32, wy + (h1 - 0.5) * szY * 0.22, wx + szX * 0.64, wy - (h1 - 0.5) * szY * 0.14);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+function getTurnAngles(turnFrom, exitDir) {
+  const a0 = Math.atan2(-DY[exitDir], -DX[exitDir]);
+  const a1 = Math.atan2(-DY[turnFrom], -DX[turnFrom]);
+  let da = a1 - a0;
+  while (da > Math.PI) da -= Math.PI * 2;
+  while (da < -Math.PI) da += Math.PI * 2;
+  return { a0, da };
+}
+
+export const Render = {
+  draw(mouseWorld) {
+    const activePlanet = State.planets.get(State.activePlanetId);
+    const biome = BIOMES[activePlanet?.biome || 'temperate'] || BIOMES.temperate;
+
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = biome.clearColor;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    const tl = Cam.s2w(0, 0);
+    const br = Cam.s2w(canvas.width, canvas.height);
+    const minX = Math.max(-WORLD_R, Math.floor(tl.x) - 1);
+    const maxX = Math.min(WORLD_R - 1, Math.ceil(br.x) + 1);
+    const minY = Math.max(-WORLD_R, Math.floor(tl.y) - 1);
+    const maxY = Math.min(WORLD_R - 1, Math.ceil(br.y) + 1);
+    const ts = TILE * Cam.zoom;
+    const schem = Cam.zoom < 0.48;
+    const t = State.tick / 60;
+    const dtSim = this._lastSimT === undefined ? 0 : Math.max(0, Math.min(0.25, t - this._lastSimT));
+    this._lastSimT = t;
+    const dsFrame = getPlanetDayState(activePlanet);
+    this._windPhase = (this._windPhase || 0) + dtSim * (2.6 * Math.max(0.35, dsFrame.windNow));
+
+    // 1. Neutral Terrain, Ores & Thermal Overlay
+    const liquidTiles = [];
+    for (let ty = minY; ty <= maxY; ty++) {
+      for (let tx = minX; tx <= maxX; tx++) {
+        const p = Cam.w2s(tx, ty);
+        const pNext = Cam.w2s(tx + 1, ty + 1);
+        const sx = Math.floor(p.x);
+        const sy = Math.floor(p.y);
+        const szX = Math.floor(pNext.x) - sx;
+        const szY = Math.floor(pNext.y) - sy;
+        if (schem) {
+          ctx.fillStyle = biome.schemColor;
+          ctx.fillRect(sx, sy, szX, szY);
+        } else {
+          const gKey = `ground_${biome.id}_${Math.abs((tx * 19 + ty * 37) % 8)}`;
+          ctx.drawImage(Atlas.tex[gKey] || Atlas.tex.ground_0, sx, sy, szX, szY);
+        }
+
+        const ore = State.ores.get(keyXY(tx, ty));
+        if (ore) {
+          if (schem) {
+            ctx.fillStyle = ITEMS[ore.type].color;
+            ctx.fillRect(sx, sy, szX, szY);
+          } else if (isLiquidResource(ore.type)) {
+            liquidTiles.push({ tx, ty, sx, sy, szX, szY, type: ore.type });
+          } else {
+            ctx.drawImage(Atlas.tex['ore_' + ore.type], sx, sy, szX, szY);
+          }
+        }
+      }
+    }
+
+    // 1b. Two-pass seamless liquid basins (outer damp banks first, then continuous surface)
+    if (liquidTiles.length) {
+      for (const lt of liquidTiles) drawLiquidBank(lt.tx, lt.ty, lt.sx, lt.sy, lt.szX, lt.szY, lt.type);
+      for (const lt of liquidTiles) drawLiquidTile(lt.tx, lt.ty, lt.sx, lt.sy, lt.szX, lt.szY, lt.type, t);
+    }
+
+    // 1b. Base Zones Floor Overlay (translucent fill + crisp outer perimeter under buildings)
+    if (State.zonesOverlay || State.zonePaintMode) {
+      const zones = ensureZones();
+      for (const z of zones) {
+        if (!z.tiles || z.tiles.size === 0) continue;
+        const isEditingThis = Boolean(State.zonePaintMode) && State.activeZoneId === z.id;
+        ctx.save();
+        // Translucent floor fill
+        ctx.fillStyle = z.color;
+        ctx.globalAlpha = isEditingThis ? 0.30 : 0.20;
+        for (const k of z.tiles) {
+          const comma = k.indexOf(',');
+          const tx = Number(k.slice(0, comma));
+          const ty = Number(k.slice(comma + 1));
+          if (tx < minX || tx > maxX || ty < minY || ty > maxY) continue;
+          const p = Cam.w2s(tx, ty);
+          ctx.fillRect(p.x, p.y, ts + 0.5, ts + 0.5);
+        }
+        // Clean outer perimeter outline (only edges bordering outside of the zone)
+        ctx.strokeStyle = z.color;
+        ctx.globalAlpha = isEditingThis ? 0.92 : 0.7;
+        ctx.lineWidth = isEditingThis ? 2.4 : 1.6;
+        ctx.beginPath();
+        for (const k of z.tiles) {
+          const comma = k.indexOf(',');
+          const tx = Number(k.slice(0, comma));
+          const ty = Number(k.slice(comma + 1));
+          if (tx < minX - 1 || tx > maxX + 1 || ty < minY - 1 || ty > maxY + 1) continue;
+          const p = Cam.w2s(tx, ty);
+          if (!z.tiles.has(keyXY(tx, ty - 1))) { ctx.moveTo(p.x, p.y + 0.5); ctx.lineTo(p.x + ts, p.y + 0.5); }
+          if (!z.tiles.has(keyXY(tx, ty + 1))) { ctx.moveTo(p.x, p.y + ts - 0.5); ctx.lineTo(p.x + ts, p.y + ts - 0.5); }
+          if (!z.tiles.has(keyXY(tx - 1, ty))) { ctx.moveTo(p.x + 0.5, p.y); ctx.lineTo(p.x + 0.5, p.y + ts); }
+          if (!z.tiles.has(keyXY(tx + 1, ty))) { ctx.moveTo(p.x + ts - 0.5, p.y); ctx.lineTo(p.x + ts - 0.5, p.y + ts); }
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 1c. Thermal Overlay (drawn cleanly over ground & liquids)
+    if (State.heatOverlay) {
+      for (let ty = minY; ty <= maxY; ty++) {
+        for (let tx = minX; tx <= maxX; tx++) {
+          const idx = heatIdx(tx, ty);
+          const temp = idx >= 0 ? State.heatGrid[idx] : AMBIENT_TEMP;
+          if (temp > AMBIENT_TEMP + 3) {
+            const p = Cam.w2s(tx, ty);
+            const alpha = Math.min(0.58, (temp - AMBIENT_TEMP) / 75);
+            ctx.fillStyle = temp > 85 + State.heatThreshBonus
+              ? `rgba(201, 84, 84, ${alpha})`
+              : `rgba(212, 162, 76, ${alpha})`;
+            ctx.fillRect(Math.floor(p.x), Math.floor(p.y), Math.ceil(ts), Math.ceil(ts));
+          }
+        }
+      }
+    }
+
+    // 2. Electric Coverage Overlay (E or when placing Pylon/Generator/Powered Machine)
+    const toolNeedsPower = Boolean(BUILDINGS[State.tool]?.powerMW > 0);
+    if (State.elecOverlay || ['pylon', 'coalgen', 'solar'].includes(State.tool) || toolNeedsPower) {
+      for (const e of State.entities.values()) {
+        const def = BUILDINGS[e.type];
+        if (!def.supplyR) continue;
+        const r = getNodeSupplyRadius(e.type) * ts;
+        const p = Cam.w2s(e.x + e.size / 2, e.y + e.size / 2);
+        const isLive = e.powered;
+        ctx.save();
+        ctx.fillStyle = isLive ? 'rgba(212, 162, 76, 0.09)' : 'rgba(140, 144, 156, 0.05)';
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isLive ? 'rgba(212, 162, 76, 0.38)' : 'rgba(140, 144, 156, 0.28)';
+        if (!isLive) ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // 3. Entities (2-pass belts so adjacent belt tracks NEVER clip items across tile seams!)
+    const visibleBelts = [];
+    const visibleBuildings = [];
+    for (const e of State.entities.values()) {
+      if (e.x + e.size < minX || e.x > maxX || e.y + e.size < minY || e.y > maxY) continue;
+      if (isBeltType(e.type)) visibleBelts.push(e);
+      else visibleBuildings.push(e);
+    }
+    // 3a. All belt tracks first
+    for (const e of visibleBelts) {
+      const p = Cam.w2s(e.x, e.y);
+      const w = e.size * ts;
+      const h = e.size * ts;
+      this.drawBelt(e, p, w, h, p.x + w / 2, p.y + h / 2, ts, schem, t, false);
+    }
+    // 3b. All belt items cleanly on top of all belt tracks
+    if (!schem) {
+      for (const e of visibleBelts) {
+        if (!e.items || e.items.length === 0) continue;
+        const turnFrom = this.getIncomingBeltDir(e);
+        for (const it of e.items) {
+          this.drawItemOnBelt(e.x, e.y, e.dir, it.pos, it.item, ts, turnFrom);
+        }
+      }
+    }
+    // 3c. All other buildings & structures
+    for (const e of visibleBuildings) {
+      this.drawEntity(e, ts, schem, t);
+    }
+
+    // 3b. Point-to-Point Sorters (drawn cleanly on top of buildings & belts)
+    for (const s of State.sorters.values()) {
+      const sMinX = Math.min(s.fromX, s.toX);
+      const sMaxX = Math.max(s.fromX, s.toX) + 1;
+      const sMinY = Math.min(s.fromY, s.toY);
+      const sMaxY = Math.max(s.fromY, s.toY) + 1;
+      if (sMaxX < minX || sMinX > maxX || sMaxY < minY || sMinY > maxY) continue;
+      this.drawPointSorter(s, ts, schem, t);
+    }
+
+    // 4. Pylon Cables with subtle energy glow & animated pulse dots
+    for (let li = 0; li < State.pylonLinks.length; li++) {
+      const link = State.pylonLinks[li];
+      const p1 = Cam.w2s(link.ax, link.ay);
+      const p2 = Cam.w2s(link.bx, link.by);
+      ctx.save();
+      if (link.powered) {
+        // Soft luminous outer aura
+        ctx.strokeStyle = State.neonGrid
+          ? 'rgba(107, 198, 232, 0.22)'
+          : 'rgba(224, 171, 79, 0.20)';
+        ctx.lineWidth = State.elecOverlay ? 5.5 : 4;
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+
+        // Crisp inner power wire
+        ctx.strokeStyle = State.neonGrid
+          ? (State.elecOverlay ? 'rgba(155, 232, 255, 0.96)' : 'rgba(121, 212, 245, 0.78)')
+          : (State.elecOverlay ? 'rgba(245, 198, 102, 0.95)' : 'rgba(224, 171, 79, 0.72)');
+        ctx.lineWidth = State.elecOverlay ? 2 : (State.neonGrid ? 1.6 : 1.35);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+
+        // Animated energy pulse gliding along live wire
+        if (!schem) {
+          const u = (t * 0.55 + li * 0.31) % 1;
+          const px = p1.x + (p2.x - p1.x) * u;
+          const py = p1.y + (p2.y - p1.y) * u;
+          ctx.fillStyle = State.neonGrid ? '#dcf7ff' : '#fff0b8';
+          ctx.beginPath();
+          ctx.arc(px, py, Math.max(1.5, ts * 0.055), 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        ctx.strokeStyle = 'rgba(150, 154, 164, 0.38)';
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 5. Ghosts
+    for (const g of State.ghosts.values()) {
+      const cost = BUILDINGS[g.type].cost;
+      if (g.isSorterGhost) {
+        const p1 = Cam.w2s(g.fromX + 0.5, g.fromY + 0.5);
+        const p2 = Cam.w2s(g.toX + 0.5, g.toY + 0.5);
+        const gx = (g.fromX + g.toX + 1) / 2;
+        const gy = (g.fromY + g.toY + 1) / 2;
+        const stalled = !g.droneId && !Sim.findNearestStorageWith(gx, gy, cost);
+        const isSelGhost = State.selectedGhostId === g.id;
+        ctx.save();
+        ctx.strokeStyle = isSelGhost ? '#ffffff' : stalled ? 'rgba(212, 162, 76, 0.9)' : 'rgba(255, 255, 255, 0.85)';
+        ctx.lineWidth = Math.max(4, ts * (isSelGhost ? 0.36 : 0.28));
+        ctx.lineCap = 'round';
+        if (!isSelGhost) ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+        ctx.restore();
+        const mx = (p1.x + p2.x) / 2;
+        const my = (p1.y + p2.y) / 2;
+        this.drawBoldArrow(mx, my, g.dir, ts * 0.28, stalled ? '#f5d08a' : '#ffffff');
+        if (g.bpFilter && ITEMS[g.bpFilter]) {
+          const bSz = Math.max(7, ts * 0.28);
+          ctx.fillStyle = ITEMS[g.bpFilter].color;
+          ctx.fillRect(mx - bSz / 2, my - bSz / 2, bSz, bSz);
+          ctx.strokeStyle = '#111318';
+          ctx.lineWidth = 1;
+          ctx.strokeRect(mx - bSz / 2, my - bSz / 2, bSz, bSz);
+        }
+        continue;
+      }
+
+      if (g.x + g.size < minX || g.x > maxX || g.y + g.size < minY || g.y > maxY) continue;
+      const p = Cam.w2s(g.x, g.y);
+      const w = g.size * ts;
+      const h = g.size * ts;
+      const stalled = !g.droneId && !Sim.findNearestStorageWith(g.x + g.size / 2, g.y + g.size / 2, cost);
+
+      const isSelGhost = State.selectedGhostId === g.id;
+      ctx.save();
+      ctx.fillStyle = isSelGhost ? 'rgba(255, 255, 255, 0.26)' : stalled ? 'rgba(212, 162, 76, 0.16)' : 'rgba(240, 240, 245, 0.18)';
+      ctx.fillRect(p.x, p.y, w, h);
+      ctx.strokeStyle = isSelGhost ? '#ffffff' : stalled ? 'rgba(212, 162, 76, 0.9)' : 'rgba(255, 255, 255, 0.75)';
+      ctx.lineWidth = isSelGhost ? 2.5 : 1.5;
+      if (stalled && !isSelGhost) ctx.setLineDash([4, 3]);
+      ctx.strokeRect(p.x + 1, p.y + 1, w - 2, h - 2);
+      ctx.restore();
+
+      if (isBeltType(g.type) || isSorterType(g.type)) {
+        this.drawBoldArrow(p.x + w / 2, p.y + h / 2, g.dir, ts * 0.34, stalled ? 'rgba(245, 210, 140, 0.9)' : 'rgba(255,255,255,0.85)');
+      }
+
+      if (stalled && !schem) {
+        const missing = Sim.getMissingCost(cost);
+        const lbl = missing.length
+          ? `⚠ ${missing.map(m => ITEMS[m.id].sym).join(',')}`
+          : '⚠ Stock séparé';
+        ctx.font = `bold ${Math.max(9, Math.floor(ts * 0.28))}px monospace`;
+        const tw = ctx.measureText(lbl).width + 8;
+        const bh = Math.max(13, Math.floor(ts * 0.42));
+        const bx = p.x + w / 2 - tw / 2;
+        const by = p.y + h - bh - 2;
+        ctx.fillStyle = 'rgba(20, 20, 22, 0.9)';
+        ctx.fillRect(bx, by, tw, bh);
+        ctx.fillStyle = '#d4a24c';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, p.x + w / 2, by + bh / 2);
+      }
+    }
+
+    // 6. Drones & Sparks (sleek quad-rotor silhouette with altitude shadow)
+    for (const d of State.drones) {
+      const p = Cam.w2s(d.x, d.y);
+      const r = Math.max(3.5, 4.8 * Cam.zoom);
+      // Offset ground shadow for floating depth
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+      ctx.beginPath();
+      ctx.ellipse(p.x + r * 0.55, p.y + r * 1.15, r * 0.95, r * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Cargo pod suspended below chassis
+      if (d.cargo) {
+        ctx.fillStyle = '#e0ab4f';
+        ctx.fillRect(p.x - r * 0.55, p.y + r * 0.35, r * 1.1, r * 0.7);
+        ctx.strokeStyle = '#14161c';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(p.x - r * 0.55, p.y + r * 0.35, r * 1.1, r * 0.7);
+      }
+
+      // Quad-rotor struts & rotor disks
+      ctx.strokeStyle = '#7c8594';
+      ctx.lineWidth = Math.max(1, r * 0.28);
+      ctx.beginPath();
+      ctx.moveTo(p.x - r, p.y - r * 0.7); ctx.lineTo(p.x + r, p.y + r * 0.7);
+      ctx.moveTo(p.x + r, p.y - r * 0.7); ctx.lineTo(p.x - r, p.y + r * 0.7);
+      ctx.stroke();
+
+      // Metallic core body
+      ctx.fillStyle = '#e6ebf2';
+      ctx.strokeStyle = '#181b21';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing thruster/sensor core
+      ctx.fillStyle = State.turboDrones ? '#7cdbf0' : (d.state === 'IDLE' ? '#9aa4b2' : '#6be09a');
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(1.2, r * 0.32), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const pt of State.particles) {
+      const p = Cam.w2s(pt.x, pt.y);
+      ctx.fillStyle = pt.col;
+      ctx.fillRect(p.x - pt.sz / 2, p.y - pt.sz / 2, pt.sz, pt.sz);
+    }
+
+    // Selected ore deposit highlight
+    if (State.selectedOre) {
+      const { tx, ty } = State.selectedOre;
+      if (State.ores.has(keyXY(tx, ty))) {
+        const op = Cam.w2s(tx, ty);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(op.x + 1, op.y + 1, ts - 2, ts - 2);
+      }
+    }
+
+    // Selected belt line highlight (Shift + Click)
+    if (State.selectedLineIds && State.selectedLineIds.length) {
+      for (const id of State.selectedLineIds) {
+        const ent = State.entities.get(id);
+        if (!ent) continue;
+        if (ent.x + ent.size < minX || ent.x > maxX || ent.y + ent.size < minY || ent.y > maxY) continue;
+        const ep = Cam.w2s(ent.x, ent.y);
+        const ew = ent.size * ts;
+        const eh = ent.size * ts;
+        ctx.fillStyle = 'rgba(142, 202, 230, 0.22)';
+        ctx.fillRect(ep.x, ep.y, ew, eh);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ep.x + 1, ep.y + 1, ew - 2, eh - 2);
+      }
+    }
+
+    // 6.4. Multi-Selection & Shift+Drag Box Select Highlight
+    if (State.multiSelIds && State.multiSelIds.length) {
+      for (const id of State.multiSelIds) {
+        const ent = State.entities.get(id);
+        if (!ent) continue;
+        const ep = Cam.w2s(ent.x, ent.y);
+        const ew = ent.size * ts;
+        const eh = ent.size * ts;
+        ctx.fillStyle = 'rgba(110, 212, 245, 0.22)';
+        ctx.fillRect(ep.x, ep.y, ew, eh);
+        ctx.strokeStyle = '#7cd2f5';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(ep.x + 1, ep.y + 1, ew - 2, eh - 2);
+      }
+    }
+    if (State.multiSelSorterIds && State.multiSelSorterIds.length) {
+      for (const sid of State.multiSelSorterIds) {
+        const s = State.sorters.get(sid);
+        if (!s) continue;
+        const p1 = Cam.w2s(s.fromX + 0.5, s.fromY + 0.5);
+        const p2 = Cam.w2s(s.toX + 0.5, s.toY + 0.5);
+        ctx.save();
+        ctx.strokeStyle = '#7cd2f5';
+        ctx.lineWidth = Math.max(4, ts * 0.34);
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+        ctx.restore();
+      }
+    }
+    if (State.boxSelect && State.boxSelect.moved) {
+      const p0 = Cam.w2s(State.boxSelect.x0, State.boxSelect.y0);
+      const p1 = Cam.w2s(State.boxSelect.x1, State.boxSelect.y1);
+      const bx = Math.min(p0.x, p1.x);
+      const by = Math.min(p0.y, p1.y);
+      const bw = Math.abs(p1.x - p0.x);
+      const bh = Math.abs(p1.y - p0.y);
+      ctx.save();
+      ctx.fillStyle = 'rgba(110, 212, 245, 0.14)';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = '#7cd2f5';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.restore();
+    }
+
+    // 6.42. Base Zones Floating Name Labels & Live Paint Preview
+    if (State.zonesOverlay || State.zonePaintMode) {
+      const zones = ensureZones();
+      const fontSz = Math.max(10, Math.min(13, Math.round(10 + Cam.zoom * 1.4)));
+      ctx.save();
+      ctx.font = `700 ${fontSz}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const z of zones) {
+        if (!z.tiles || z.tiles.size === 0 || !z.name) continue;
+        const c = getZoneCentroid(z);
+        if (!c) continue;
+        const p = Cam.w2s(c.x, c.y);
+        if (p.x < -120 || p.x > canvas.width + 120 || p.y < -40 || p.y > canvas.height + 40) continue;
+        const tw = ctx.measureText(z.name).width;
+        const bw = tw + 18;
+        const bh = fontSz + 9;
+        const rx = p.x - bw / 2;
+        const ry = p.y - bh / 2;
+        ctx.fillStyle = 'rgba(14, 17, 23, 0.86)';
+        traceRoundedRect(rx, ry, bw, bh, 4, 4, 4, 4);
+        ctx.fill();
+        ctx.strokeStyle = z.color;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+        // Colored dot on the left
+        ctx.fillStyle = z.color;
+        ctx.fillRect(rx + 4, ry + 4, 3, bh - 8);
+        ctx.fillStyle = '#edf2f7';
+        ctx.fillText(z.name, p.x + 2, p.y + 0.5);
+      }
+      ctx.restore();
+
+      // Live zone paint cursor / rectangle drag preview
+      if (State.zonePaintMode && mouseWorld) {
+        const az = getZoneById(State.activeZoneId);
+        const col = State.zonePaintMode === 'erase' ? '#e06666' : (az?.color || '#5ec9f2');
+        ctx.save();
+        if (State.zonePaintMode === 'rect' && State.zoneRectStart) {
+          const x0 = Math.min(State.zoneRectStart.tx, mouseWorld.tx);
+          const y0 = Math.min(State.zoneRectStart.ty, mouseWorld.ty);
+          const x1 = Math.max(State.zoneRectStart.tx, mouseWorld.tx);
+          const y1 = Math.max(State.zoneRectStart.ty, mouseWorld.ty);
+          const p0 = Cam.w2s(x0, y0);
+          const w = (x1 - x0 + 1) * ts;
+          const h = (y1 - y0 + 1) * ts;
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.22;
+          ctx.fillRect(p0.x, p0.y, w, h);
+          ctx.globalAlpha = 0.95;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.strokeRect(p0.x + 1, p0.y + 1, w - 2, h - 2);
+          ctx.setLineDash([]);
+          const dimTxt = `${x1 - x0 + 1} × ${y1 - y0 + 1}`;
+          ctx.font = 'bold 11px monospace';
+          const dw = ctx.measureText(dimTxt).width + 10;
+          ctx.fillStyle = 'rgba(14, 17, 23, 0.92)';
+          ctx.fillRect(p0.x + w / 2 - dw / 2, p0.y + h / 2 - 9, dw, 18);
+          ctx.fillStyle = '#fff';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(dimTxt, p0.x + w / 2, p0.y + h / 2);
+        } else {
+          const p = Cam.w2s(mouseWorld.tx, mouseWorld.ty);
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.28;
+          ctx.fillRect(p.x, p.y, ts, ts);
+          ctx.globalAlpha = 0.95;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2;
+          ctx.setLineDash(State.zonePaintMode === 'erase' ? [4, 3] : []);
+          ctx.strokeRect(p.x + 1, p.y + 1, ts - 2, ts - 2);
+        }
+        ctx.restore();
+      }
+      // Active zone paint mode banner on canvas so user always sees drawing is active
+      if (State.zonePaintMode) {
+        const az = getZoneById(State.activeZoneId);
+        const modeLbl = State.zonePaintMode === 'rect' ? 'Rectangle' : (State.zonePaintMode === 'brush' ? 'Pinceau' : 'Gomme');
+        const msg = `Dessin zone : ${az?.name || 'Zone'} (${modeLbl}) — Cliquer-glisser sur le sol · Clic droit : quitter`;
+        ctx.save();
+        ctx.font = '600 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        const mw = ctx.measureText(msg).width + 24;
+        const bx = canvas.width / 2 - mw / 2;
+        const by = 88;
+        ctx.fillStyle = 'rgba(14, 17, 23, 0.92)';
+        traceRoundedRect(bx, by, mw, 26, 5, 5, 5, 5);
+        ctx.fill();
+        ctx.strokeStyle = State.zonePaintMode === 'erase' ? '#e06666' : (az?.color || '#5ec9f2');
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#edf2f7';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(msg, canvas.width / 2, by + 13);
+        ctx.restore();
+      }
+    }
+
+    // 6.45. Pending Sorter highlight (while user picks output resource)
+    if (State.pendingSorter) {
+      const ps = State.pendingSorter;
+      const p1 = Cam.w2s(ps.fromX + 0.5, ps.fromY + 0.5);
+      const p2 = Cam.w2s(ps.toX + 0.5, ps.toY + 0.5);
+      ctx.save();
+      ctx.strokeStyle = '#7cd2f5';
+      ctx.lineWidth = Math.max(5, ts * 0.34);
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+      ctx.restore();
+      this.drawBoldArrow((p1.x + p2.x) / 2, (p1.y + p2.y) / 2, ps.dir, ts * 0.3, '#ffffff');
+    }
+
+    // 6.5. Weather & Day/Night Atmospheric Lighting + Factory Night Lights
+    if (!schem) {
+      this.drawWeatherPass(t);
+      this.drawDayNightPass(minX, maxX, minY, maxY, ts, t);
+    }
+
+    // 7. Placement Preview (including Blueprint & Move Preview!)
+    if (mouseWorld && State.tool === 'move') {
+      this.drawMovePreview(mouseWorld, ts);
+    } else if (mouseWorld && State.tool === 'blueprint' && State.blueprint) {
+      this.drawBlueprintPreview(mouseWorld, ts);
+    } else if (mouseWorld && BUILDINGS[State.tool]) {
+      this.drawPlacementPreview(mouseWorld, ts);
+    }
+  },
+
+  drawWeatherPass(t) {
+    const ds = getPlanetDayState();
+    const kind = ds.weather?.particle;
+    if (!kind) return;
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.save();
+    if (kind === 'wind' || kind === 'sand') {
+      if (kind === 'sand') {
+        ctx.fillStyle = 'rgba(196, 134, 72, 0.14)';
+        ctx.fillRect(0, 0, W, H);
+      }
+      ctx.strokeStyle = kind === 'sand' ? 'rgba(235, 185, 120, 0.34)' : 'rgba(200, 232, 255, 0.24)';
+      ctx.lineWidth = kind === 'sand' ? 1.8 : 1.3;
+      const count = 28;
+      for (let i = 0; i < count; i++) {
+        const sx = ((i * 173 + t * (kind === 'sand' ? 520 : 620)) % (W + 160)) - 80;
+        const sy = ((i * 97 + t * 85) % (H + 80)) - 40;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + 48 + (i % 4) * 14, sy + 9);
+        ctx.stroke();
+      }
+    } else if (kind === 'rain') {
+      ctx.fillStyle = 'rgba(40, 72, 118, 0.12)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.strokeStyle = 'rgba(155, 205, 245, 0.34)';
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 42; i++) {
+        const sx = ((i * 131 + t * 180) % (W + 60)) - 30;
+        const sy = ((i * 89 + t * 680) % (H + 60)) - 30;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + 6, sy + 20);
+        ctx.stroke();
+      }
+    } else if (kind === 'snow') {
+      ctx.fillStyle = 'rgba(180, 224, 255, 0.08)';
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(230, 245, 255, 0.62)';
+      for (let i = 0; i < 46; i++) {
+        const sx = ((i * 157 + t * 145 + Math.sin(t * 2 + i) * 18) % (W + 40)) - 20;
+        const sy = ((i * 103 + t * 170) % (H + 40)) - 20;
+        const r = 1.5 + (i % 3) * 0.8;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (kind === 'heat') {
+      const pulse = 0.08 + 0.04 * Math.sin(t * 2.2);
+      ctx.fillStyle = `rgba(245, 130, 56, ${pulse.toFixed(3)})`;
+      ctx.fillRect(0, 0, W, H);
+    } else if (kind === 'aurora') {
+      const grad = ctx.createLinearGradient(0, 0, W, H * 0.45);
+      grad.addColorStop(0, 'rgba(90, 230, 175, 0.11)');
+      grad.addColorStop(0.5, 'rgba(130, 175, 255, 0.08)');
+      grad.addColorStop(1, 'rgba(180, 115, 245, 0.10)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H * 0.55);
+    }
+    ctx.restore();
+  },
+
+  drawBlueprintPreview(mouseWorld, ts) {
+    const prev = previewBlueprintAt(mouseWorld.tx, mouseWorld.ty);
+    if (!prev) return;
+    ctx.save();
+    for (const e of prev.entities) {
+      const p = Cam.w2s(e.x, e.y);
+      const w = e.size * ts;
+      const h = e.size * ts;
+      ctx.fillStyle = e.ok ? 'rgba(110, 212, 245, 0.24)' : 'rgba(201, 84, 84, 0.34)';
+      ctx.fillRect(p.x, p.y, w, h);
+      ctx.strokeStyle = e.ok ? '#7cd2f5' : '#e06060';
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(p.x + 1, p.y + 1, w - 2, h - 2);
+      if (isBeltType(e.type) || e.type === 'splitter') {
+        this.drawBoldArrow(p.x + w / 2, p.y + h / 2, e.dir, ts * 0.34, e.ok ? '#ffffff' : '#ffaaaa');
+      }
+    }
+    for (const s of prev.sorters) {
+      const p1 = Cam.w2s(s.fromX + 0.5, s.fromY + 0.5);
+      const p2 = Cam.w2s(s.toX + 0.5, s.toY + 0.5);
+      ctx.strokeStyle = s.ok ? 'rgba(124, 210, 245, 0.9)' : 'rgba(224, 96, 96, 0.8)';
+      ctx.lineWidth = Math.max(3, ts * 0.24);
+      ctx.lineCap = 'round';
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+    }
+    ctx.restore();
+  },
+
+  drawDayNightPass(minX, maxX, minY, maxY, ts, t) {
+    const ds = getPlanetDayState();
+    const dark = ds.nightDarkness;
+    const twi = ds.twilightFactor;
+    if (dark < 0.02 && twi < 0.04) return;
+
+    ctx.save();
+    // 1. Warm golden/amber twilight tint at sunrise & sunset
+    if (twi > 0.04) {
+      const a = (twi * 0.16).toFixed(3);
+      ctx.fillStyle = ds.phase < 0.5
+        ? `rgba(235, 148, 86, ${a})`
+        : `rgba(218, 96, 76, ${a})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    // 2. Deep atmospheric night veil (keeps terrain & belts cleanly readable!)
+    if (dark > 0.02) {
+      const nightAlpha = Math.min(0.54, dark * 0.50);
+      ctx.fillStyle = `rgba(7, 13, 30, ${nightAlpha.toFixed(3)})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    // 3. Soft glowing night lights around active buildings, pylons, furnaces & drones
+    if (dark > 0.10) {
+      ctx.globalCompositeOperation = 'lighter';
+      const glowMult = Math.min(1, (dark - 0.10) / 0.65);
+
+      const drawPool = (wx, wy, radTiles, rgb, alpha) => {
+        const sp = Cam.w2s(wx, wy);
+        const r = radTiles * ts;
+        if (sp.x + r < 0 || sp.x - r > canvas.width || sp.y + r < 0 || sp.y - r > canvas.height) return;
+        const grad = ctx.createRadialGradient(sp.x, sp.y, r * 0.06, sp.x, sp.y, r);
+        grad.addColorStop(0, `rgba(${rgb}, ${(alpha * glowMult).toFixed(3)})`);
+        grad.addColorStop(0.55, `rgba(${rgb}, ${(alpha * 0.36 * glowMult).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      };
+
+      for (const e of State.entities.values()) {
+        if (e.x + e.size < minX - 4 || e.x > maxX + 4 || e.y + e.size < minY - 4 || e.y > maxY + 4) continue;
+        const fam = getFamily(e.type);
+        const ex = e.x + e.size / 2;
+        const ey = e.y + e.size / 2;
+        if (fam === 'hub') {
+          drawPool(ex, ey, 5.2, '124, 210, 245', 0.34);
+        } else if (fam === 'pylon' && e.powered) {
+          drawPool(ex, ey, 3.0, State.neonGrid ? '92, 224, 255' : '240, 186, 88', 0.28);
+        } else if (fam === 'furnace' && e.active) {
+          const flick = 0.92 + 0.08 * Math.sin(t * 10 + e.id);
+          drawPool(ex, ey, 2.7 * flick, '255, 146, 62', 0.34);
+        } else if (fam === 'coalgen' && e.active) {
+          drawPool(ex, ey, 3.4, '255, 174, 72', 0.30);
+        } else if (fam === 'assembler' && e.active) {
+          drawPool(ex, ey, 2.8, '120, 212, 242', 0.22);
+        } else if (fam === 'chemplant' && e.active) {
+          drawPool(ex, ey, 3.0, '94, 224, 196', 0.26);
+        } else if (fam === 'miner' && e.active) {
+          drawPool(ex, ey, 2.1, '195, 220, 255', 0.18);
+        } else if (fam === 'pump' && e.active) {
+          drawPool(ex, ey, 2.3, '88, 198, 240', 0.22);
+        } else if (fam === 'wind') {
+          drawPool(ex, ey, 1.9, '124, 210, 245', 0.22);
+        } else if (fam === 'geothermal') {
+          drawPool(ex, ey, 3.8, '245, 128, 62', 0.34);
+        } else if (fam === 'nuclear' && e.active) {
+          drawPool(ex, ey, 4.6, '88, 240, 165', 0.38);
+        } else if (fam === 'accumulator' && (e.chargeMJ || 0) > 1) {
+          drawPool(ex, ey, 2.4, (e.chargeRateMW || 0) < -0.02 ? '230, 179, 85' : '107, 224, 154', 0.26);
+        } else if (fam === 'orbital_hub' && e.powered) {
+          drawPool(ex, ey, 4.0, e.orbitalMode === 'recv' ? '107, 224, 154' : '156, 130, 245', 0.32);
+        } else if (fam === 'dyson_receiver' && e.active) {
+          drawPool(ex, ey, 4.6, '245, 201, 107', 0.42);
+        }
+      }
+
+      for (const d of State.drones) {
+        if (d.x < minX - 2 || d.x > maxX + 2 || d.y < minY - 2 || d.y > maxY + 2) continue;
+        drawPool(d.x, d.y, 1.2, State.turboDrones ? '124, 220, 245' : '240, 232, 200', 0.24);
+      }
+    }
+    ctx.restore();
+  },
+
+  drawMovePreview(mouseWorld, ts) {
+    const { tx, ty } = mouseWorld;
+    if (State.movingEntityId) {
+      const ent = State.entities.get(State.movingEntityId);
+      if (!ent) return;
+      const def = BUILDINGS[ent.type];
+      if (!def) return;
+
+      // Original position highlight (cyan dashed)
+      const origP = Cam.w2s(ent.x, ent.y);
+      const w = ent.size * ts;
+      const h = ent.size * ts;
+      const ocx = origP.x + w / 2;
+      const ocy = origP.y + h / 2;
+      ctx.save();
+      ctx.fillStyle = 'rgba(124, 210, 245, 0.16)';
+      ctx.fillRect(origP.x, origP.y, w, h);
+      ctx.strokeStyle = '#7cd2f5';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(origP.x + 1, origP.y + 1, w - 2, h - 2);
+      ctx.restore();
+
+      const check = Sim.canMoveEntityTo(ent, tx, ty);
+      const p = Cam.w2s(tx, ty);
+      const cx = p.x + w / 2;
+      const cy = p.y + h / 2;
+
+      // Subtle tether from original -> destination
+      ctx.save();
+      ctx.strokeStyle = check.ok ? 'rgba(124, 210, 245, 0.65)' : 'rgba(201, 84, 84, 0.65)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(ocx, ocy);
+      ctx.lineTo(cx, cy);
+      ctx.stroke();
+      ctx.restore();
+
+      // Power link / supply preview if moving a power node
+      if (def.linkR) {
+        const wx = tx + ent.size / 2;
+        const wy = ty + ent.size / 2;
+        const myLinkR = getNodeLinkRadius(ent.type);
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        for (const other of State.entities.values()) {
+          if (other.id === ent.id) continue;
+          const rOther = getNodeLinkRadius(other.type);
+          if (!rOther) continue;
+          const ex = other.x + other.size / 2;
+          const ey = other.y + other.size / 2;
+          if (Math.hypot(wx - ex, wy - ey) <= Math.max(myLinkR, rOther)) {
+            const ep = Cam.w2s(ex, ey);
+            ctx.strokeStyle = other.powered ? 'rgba(95, 168, 118, 0.9)' : 'rgba(180, 184, 194, 0.5)';
+            ctx.lineWidth = other.powered ? 2 : 1.2;
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ep.x, ep.y); ctx.stroke();
+          }
+        }
+        ctx.restore();
+        if (def.supplyR) {
+          const sr = getNodeSupplyRadius(ent.type) * ts;
+          ctx.fillStyle = 'rgba(212, 162, 76, 0.12)';
+          ctx.beginPath(); ctx.arc(cx, cy, sr, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = 'rgba(212, 162, 76, 0.45)';
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
+      }
+
+      if (def.coolR) {
+        const cr = (def.coolR + (State.radiatorRangeBonus || 0)) * ts;
+        ctx.fillStyle = 'rgba(100, 185, 225, 0.12)';
+        ctx.beginPath(); ctx.arc(cx, cy, cr, 0, Math.PI * 2); ctx.fill();
+      }
+
+      ctx.fillStyle = check.ok ? 'rgba(95, 168, 118, 0.28)' : 'rgba(201, 84, 84, 0.34)';
+      ctx.fillRect(p.x, p.y, w, h);
+      ctx.strokeStyle = check.ok ? '#8de0a8' : '#e06666';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p.x + 1, p.y + 1, w - 2, h - 2);
+
+      if (isBeltType(ent.type) || ent.type === 'splitter') {
+        this.drawBoldArrow(cx, cy, State.toolDir, ts * 0.38, '#ffffff');
+      }
+
+      const lbl = check.ok
+        ? `Déplacer ${def.name}  ·  Clic gauche : poser  ·  [R] pivoter  ·  Clic droit : annuler`
+        : `${check.reason}  ·  Clic droit : annuler`;
+      this.drawPreviewPill(cx, p.y + h + 5, lbl, check.ok);
+      return;
+    }
+
+    if (State.movingSorterId) {
+      const s = State.sorters.get(State.movingSorterId);
+      if (!s) return;
+      const op1 = Cam.w2s(s.fromX + 0.5, s.fromY + 0.5);
+      const op2 = Cam.w2s(s.toX + 0.5, s.toY + 0.5);
+      ctx.save();
+      ctx.strokeStyle = '#7cd2f5';
+      ctx.lineWidth = Math.max(4, ts * 0.28);
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(op1.x, op1.y); ctx.lineTo(op2.x, op2.y); ctx.stroke();
+      ctx.restore();
+
+      const p = Cam.w2s(tx, ty);
+      if (!State.sorterStart) {
+        const validStart = Sim.isSorterEndpoint(Sim.getAt(tx, ty));
+        ctx.fillStyle = validStart ? 'rgba(95, 168, 118, 0.25)' : 'rgba(201, 84, 84, 0.28)';
+        ctx.fillRect(p.x, p.y, ts, ts);
+        ctx.strokeStyle = validStart ? '#5fa876' : '#c95454';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.x + 1, p.y + 1, ts - 2, ts - 2);
+        this.drawPreviewPill(p.x + ts / 2, p.y + ts + 5, validStart ? '1. Clic nouveau départ  ·  Clic droit : annuler' : 'Clique sur un bâtiment ou tapis (départ)', validStart);
+        return;
+      }
+
+      const start = State.sorterStart;
+      const ps = Cam.w2s(start.tx, start.ty);
+      ctx.fillStyle = 'rgba(124, 210, 245, 0.28)';
+      ctx.fillRect(ps.x, ps.y, ts, ts);
+      ctx.strokeStyle = '#7cd2f5';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(ps.x + 1, ps.y + 1, ts - 2, ts - 2);
+
+      const check = Sim.validateSorterSpan(s.type, start.tx, start.ty, tx, ty, false, s.id);
+      const x1 = ps.x + ts / 2;
+      const y1 = ps.y + ts / 2;
+      const x2 = p.x + ts / 2;
+      const y2 = p.y + ts / 2;
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = check.ok ? 'rgba(95, 168, 118, 0.85)' : 'rgba(201, 84, 84, 0.85)';
+      ctx.lineWidth = check.ok ? Math.max(6, ts * 0.34) : 2.5;
+      if (!check.ok) ctx.setLineDash([5, 4]);
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      if (check.ok) this.drawBoldArrow((x1 + x2) / 2, (y1 + y2) / 2, check.dir, ts * 0.3, '#ffffff');
+      ctx.restore();
+      this.drawPreviewPill(p.x + ts / 2, p.y + ts + 5, check.ok ? '2. Clic nouvelle arrivée  ·  Clic droit : annuler' : check.reason, check.ok);
+    }
+  },
+
+  drawPlacementPreview(mouseWorld, ts) {
+    if (isSorterType(State.tool)) {
+      this.drawSorterPlacementPreview(mouseWorld, ts);
+      return;
+    }
+    if (isBeltType(State.tool) && State.beltAnchor) {
+      this.drawBeltPathPreview(mouseWorld, ts);
+      return;
+    }
+    const def = BUILDINGS[State.tool];
+    const { tx, ty } = mouseWorld;
+    const ok = Sim.canPlace(State.tool, tx, ty, State.toolDir);
+    const p = Cam.w2s(tx, ty);
+    const w = def.size * ts;
+    const h = def.size * ts;
+    const cx = p.x + w / 2;
+    const cy = p.y + h / 2;
+
+    if (def.linkR) {
+      const wx = tx + def.size / 2;
+      const wy = ty + def.size / 2;
+      const myLinkR = getNodeLinkRadius(State.tool);
+      let linksToLive = false;
+
+      // Preview cable links to nearby power nodes
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      for (const e of State.entities.values()) {
+        const rOther = getNodeLinkRadius(e.type);
+        if (!rOther) continue;
+        const ex = e.x + e.size / 2;
+        const ey = e.y + e.size / 2;
+        if (Math.hypot(wx - ex, wy - ey) <= Math.max(myLinkR, rOther)) {
+          const ep = Cam.w2s(ex, ey);
+          const live = e.powered;
+          if (live) linksToLive = true;
+          ctx.strokeStyle = live ? 'rgba(95, 168, 118, 0.95)' : 'rgba(180, 184, 194, 0.55)';
+          ctx.lineWidth = live ? 2 : 1.2;
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.lineTo(ep.x, ep.y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+
+      if (def.supplyR) {
+        const sr = getNodeSupplyRadius(State.tool) * ts;
+        const poweredPreview = linksToLive || Boolean(def.genMW);
+        ctx.fillStyle = poweredPreview ? 'rgba(212, 162, 76, 0.14)' : 'rgba(160, 164, 174, 0.08)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, sr, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = poweredPreview ? 'rgba(212, 162, 76, 0.65)' : 'rgba(201, 84, 84, 0.55)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+      }
+    }
+
+    if (def.coolR) {
+      ctx.fillStyle = 'rgba(237, 237, 240, 0.1)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, (def.coolR + (State.radiatorRangeBonus || 0)) * ts, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = ok ? 'rgba(244, 244, 246, 0.24)' : 'rgba(201, 84, 84, 0.32)';
+    ctx.fillRect(p.x, p.y, w, h);
+    ctx.strokeStyle = ok ? '#ffffff' : '#c95454';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(p.x + 1, p.y + 1, w - 2, h - 2);
+
+    if (isBeltType(State.tool) || isSorterType(State.tool)) {
+      this.drawBoldArrow(cx, cy, State.toolDir, ts * 0.38, '#ffffff');
+    }
+    if (isSorterType(State.tool)) {
+      const intakes = [(State.toolDir + 2) % 4, (State.toolDir + 3) % 4, (State.toolDir + 1) % 4];
+      for (const sd of intakes) {
+        this.drawChevron(cx + DX[sd] * ts * 0.36, cy + DY[sd] * ts * 0.36, (sd + 2) % 4, ts * 0.16, '#d4a24c');
+      }
+      // Highlight front output tile so destination direction is unmistakable
+      const outTx = tx + DX[State.toolDir];
+      const outTy = ty + DY[State.toolDir];
+      const outEnt = Sim.getAt(outTx, outTy);
+      const op = Cam.w2s(outTx, outTy);
+      ctx.save();
+      ctx.strokeStyle = outEnt ? 'rgba(95, 168, 118, 0.9)' : 'rgba(212, 162, 76, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(op.x + 2, op.y + 2, ts - 4, ts - 4);
+      ctx.restore();
+    }
+
+    // Speed + Cost + Power Coverage pill under placement preview
+    const costEntries = Object.entries(def.cost || {});
+    if (costEntries.length) {
+      const hasStock = Boolean(Sim.findNearestStorageWith(tx + def.size / 2, ty + def.size / 2, def.cost));
+      const needsPower = def.powerMW > 0;
+      const inPower = !needsPower || isFootprintCoveredByPower(tx, ty, def.size);
+      const spdTxt = getBuildingSpeedSummary(State.tool);
+      const costText = costEntries.map(([k, q]) => `${q} ${ITEMS[k].sym}`).join(' · ');
+      const powerWarn = !inPower ? '  |  ⚡ Hors réseau (Pylône requis)' : '';
+      const pillText = (spdTxt ? `${spdTxt}  |  ${costText}` : costText) + powerWarn;
+      this.drawPreviewPill(cx, p.y + h + 5, pillText, hasStock && inPower);
+    }
+  },
+
+  drawPreviewPill(cx, topY, text, okStyle = true) {
+    ctx.font = 'bold 10px monospace';
+    const tw = ctx.measureText(text).width + 10;
+    const bx = cx - tw / 2;
+    ctx.fillStyle = 'rgba(20, 20, 22, 0.94)';
+    ctx.fillRect(bx, topY, tw, 16);
+    ctx.strokeStyle = okStyle ? 'rgba(95, 168, 118, 0.85)' : 'rgba(201, 84, 84, 0.9)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx + 0.5, topY + 0.5, tw - 1, 15);
+    ctx.fillStyle = okStyle ? '#d8f2df' : '#f5c0c0';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, cx, topY + 8);
+  },
+
+  drawBeltPathPreview(mouseWorld, ts) {
+    const def = BUILDINGS[State.tool];
+    const start = State.beltAnchor;
+    if (!def || !start) return;
+
+    const path = computeBeltPath(start.tx, start.ty, mouseWorld.tx, mouseWorld.ty, State.beltPathAxis, State.toolDir);
+    let placeableCount = 0;
+    let blockedCount = 0;
+
+    for (let i = 0; i < path.length; i++) {
+      const step = path[i];
+      const p = Cam.w2s(step.tx, step.ty);
+      const cx = p.x + ts / 2;
+      const cy = p.y + ts / 2;
+      const isAnchor = i === 0;
+      const can = isAnchor
+        ? (start.pending ? Sim.canPlace(State.tool, step.tx, step.ty, step.dir) : true)
+        : Sim.canPlace(State.tool, step.tx, step.ty, step.dir);
+      if (!isAnchor || start.pending) {
+        if (can) placeableCount++;
+        else blockedCount++;
+      }
+
+      ctx.fillStyle = isAnchor
+        ? 'rgba(124, 210, 245, 0.28)'
+        : can
+          ? 'rgba(95, 168, 118, 0.28)'
+          : 'rgba(201, 84, 84, 0.34)';
+      ctx.fillRect(p.x, p.y, ts, ts);
+
+      ctx.strokeStyle = isAnchor ? '#7cd2f5' : can ? '#8de0a8' : '#e06666';
+      ctx.lineWidth = isAnchor ? 2 : 1.5;
+      ctx.strokeRect(p.x + 1, p.y + 1, ts - 2, ts - 2);
+
+      this.drawBoldArrow(cx, cy, step.dir, ts * 0.34, can || isAnchor ? '#ffffff' : '#ffb8b8');
+    }
+
+    const end = path[path.length - 1];
+    const ep = Cam.w2s(end.tx, end.ty);
+    const totalCostStr = Object.entries(def.cost || {})
+      .map(([k, q]) => `${q * Math.max(1, placeableCount)} ${ITEMS[k].sym}`)
+      .join(' · ');
+    const pill = path.length > 1 && placeableCount > 0
+      ? `${placeableCount} tapis  ·  ${totalCostStr}  |  [R] coude  ·  Clic droit : fin`
+      : start.pending
+        ? 'Point de départ posé  ·  Clic gauche ailleurs pour tracer  ·  Clic droit : annuler'
+        : 'Déplace la souris puis Clic gauche pour continuer  ·  Clic droit : fin';
+    this.drawPreviewPill(ep.x + ts / 2, ep.y + ts + 5, pill, blockedCount === 0);
+  },
+
+  drawSorterPlacementPreview(mouseWorld, ts) {
+    const def = BUILDINGS[State.tool];
+    const { tx, ty } = mouseWorld;
+    const p = Cam.w2s(tx, ty);
+    const spdTxt = getBuildingSpeedSummary(State.tool);
+    const costText = Object.entries(def.cost || {}).map(([k, q]) => `${q} ${ITEMS[k].sym}`).join(' · ');
+
+    if (!State.sorterStart) {
+      const ent = Sim.getAt(tx, ty);
+      const validStart = Sim.isSorterEndpoint(ent);
+      ctx.fillStyle = validStart ? 'rgba(95, 168, 118, 0.25)' : 'rgba(201, 84, 84, 0.28)';
+      ctx.fillRect(p.x, p.y, ts, ts);
+      ctx.strokeStyle = validStart ? '#5fa876' : '#c95454';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(p.x + 1, p.y + 1, ts - 2, ts - 2);
+      const lbl = validStart
+        ? `1. Clic départ  ·  ${spdTxt}  |  ${costText}`
+        : 'Cliquez sur un bâtiment ou un tapis (départ)';
+      this.drawPreviewPill(p.x + ts / 2, p.y + ts + 5, lbl, validStart);
+      return;
+    }
+
+    const start = State.sorterStart;
+    const ps = Cam.w2s(start.tx, start.ty);
+    const x1 = ps.x + ts / 2;
+    const y1 = ps.y + ts / 2;
+    const x2 = p.x + ts / 2;
+    const y2 = p.y + ts / 2;
+
+    // Highlight start anchor
+    ctx.fillStyle = 'rgba(95, 168, 118, 0.26)';
+    ctx.fillRect(ps.x, ps.y, ts, ts);
+    ctx.strokeStyle = '#5fa876';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(ps.x + 1, ps.y + 1, ts - 2, ts - 2);
+
+    const check = Sim.validateSorterSpan(State.tool, start.tx, start.ty, tx, ty);
+    ctx.fillStyle = check.ok ? 'rgba(244, 244, 246, 0.22)' : 'rgba(201, 84, 84, 0.26)';
+    ctx.fillRect(p.x, p.y, ts, ts);
+    ctx.strokeStyle = check.ok ? '#ffffff' : '#c95454';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(p.x + 1, p.y + 1, ts - 2, ts - 2);
+
+    // Draw arm preview from start -> cursor tile
+    ctx.save();
+    ctx.lineCap = 'round';
+    if (check.ok) {
+      ctx.strokeStyle = 'rgba(95, 168, 118, 0.85)';
+      ctx.lineWidth = Math.max(6, ts * 0.34);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      this.drawBoldArrow((x1 + x2) / 2, (y1 + y2) / 2, check.dir, ts * 0.3, '#ffffff');
+    } else {
+      ctx.strokeStyle = 'rgba(201, 84, 84, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    }
+    ctx.restore();
+
+    const lbl = check.ok
+      ? `2. Clic arrivée (${check.len} case${check.len > 1 ? 's' : ''})  ·  ${spdTxt}  |  ${costText}`
+      : check.reason;
+    this.drawPreviewPill(p.x + ts / 2, p.y + ts + 5, lbl, check.ok);
+  },
+
+  drawPointSorter(s, ts, schem, t) {
+    const p1 = Cam.w2s(s.fromX + 0.5, s.fromY + 0.5);
+    const p2 = Cam.w2s(s.toX + 0.5, s.toY + 0.5);
+    const mx = (p1.x + p2.x) / 2;
+    const my = (p1.y + p2.y) / 2;
+    const tier = BUILDINGS[s.type]?.tier || 1;
+    const selected = State.selectedSorterId === s.id;
+    const tierCol = tier === 3 ? '#d4a24c' : tier === 2 ? '#8ecae6' : '#9aa0aa';
+    const armW = Math.max(5, ts * 0.34);
+    const isHoriz = s.fromY === s.toY;
+    const left = Math.min(p1.x, p2.x);
+    const top = Math.min(p1.y, p2.y);
+    const spanLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+
+    // Drop shadow
+    ctx.save();
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    if (isHoriz) {
+      ctx.fillRect(left - armW * 0.35 + 1.5, top - armW / 2 + 2, spanLen + armW * 0.7, armW);
+    } else {
+      ctx.fillRect(left - armW / 2 + 1.5, top - armW * 0.35 + 2, armW, spanLen + armW * 0.7);
+    }
+
+    // Main metallic arm housing
+    ctx.fillStyle = '#202228';
+    ctx.strokeStyle = selected ? '#ffffff' : tierCol;
+    ctx.lineWidth = selected ? 2.2 : 1.5;
+    if (isHoriz) {
+      ctx.fillRect(left - armW * 0.35, top - armW / 2, spanLen + armW * 0.7, armW);
+      ctx.strokeRect(left - armW * 0.35 + 0.5, top - armW / 2 + 0.5, spanLen + armW * 0.7 - 1, armW - 1);
+    } else {
+      ctx.fillRect(left - armW / 2, top - armW * 0.35, armW, spanLen + armW * 0.7);
+      ctx.strokeRect(left - armW / 2 + 0.5, top - armW * 0.35 + 0.5, armW - 1, spanLen + armW * 0.7 - 1);
+    }
+
+    if (!schem) {
+      // Start & end socket plugs
+      const plugR = Math.max(2.5, armW * 0.24);
+      ctx.fillStyle = '#5c606a';
+      ctx.beginPath();
+      ctx.arc(p1.x, p1.y, plugR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = tierCol;
+      ctx.beginPath();
+      ctx.arc(p2.x, p2.y, plugR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Animated chevrons along the arm pointing from -> to
+      const chevCount = Math.max(1, s.len);
+      const phase = s.active ? ((t * (1.5 + tier * 0.7)) % 1) : 0.5;
+      const chevCol = s.filter ? ITEMS[s.filter].hi : (tier === 3 ? '#f5d796' : tier === 2 ? '#c5ecff' : '#ffffff');
+      for (let k = 0; k < chevCount; k++) {
+        const u = ((k + phase) / chevCount) * 0.74 + 0.13;
+        const cx = p1.x + (p2.x - p1.x) * u;
+        const cy = p1.y + (p2.y - p1.y) * u;
+        this.drawChevron(cx, cy, s.dir, Math.max(4, armW * 0.42), chevCol);
+      }
+
+      // Gliding transferred item along the arm with mini gripper carriage
+      if (s.animT > 0 && s.animItem && ITEMS[s.animItem]) {
+        const prog = 1 - s.animT;
+        const ix = p1.x + (p2.x - p1.x) * prog;
+        const iy = p1.y + (p2.y - p1.y) * prog;
+        const sz = Math.max(5, ts * 0.32);
+        this.drawItemShape(ix, iy, sz, s.animItem);
+      }
+
+      // Filter badge in Alt mode
+      if (State.altMode && s.filter && ITEMS[s.filter]) {
+        const bSz = Math.max(7, ts * 0.28);
+        ctx.fillStyle = ITEMS[s.filter].color;
+        ctx.fillRect(mx - bSz / 2, my - bSz / 2, bSz, bSz);
+        ctx.strokeStyle = '#141416';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(mx - bSz / 2, my - bSz / 2, bSz, bSz);
+      }
+    }
+
+    // Paused badge or blinking ⚡ if unpowered
+    if (s.paused) {
+      ctx.fillStyle = 'rgba(18, 20, 24, 0.88)';
+      ctx.beginPath(); ctx.arc(mx, my, Math.max(7, ts * 0.28), 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#d4a24c';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = '#f5d796';
+      ctx.font = `bold ${Math.max(9, Math.floor(ts * 0.32))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⏸', mx, my);
+    } else if (!s.powered && Math.floor(t * 3) % 2 === 0) {
+      ctx.fillStyle = '#d4a24c';
+      ctx.font = `bold ${Math.max(11, Math.floor(ts * 0.46))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⚡', mx, my);
+    }
+
+    if (s.deconReq) {
+      ctx.fillStyle = 'rgba(201, 84, 84, 0.45)';
+      if (isHoriz) {
+        ctx.fillRect(left - armW * 0.35, top - armW / 2, spanLen + armW * 0.7, armW);
+      } else {
+        ctx.fillRect(left - armW / 2, top - armW * 0.35, armW, spanLen + armW * 0.7);
+      }
+    }
+    ctx.restore();
+  },
+
+  getIncomingBeltDir(e) {
+    return Sim.getBeltCurveIncomingDir(e);
+  },
+
+  drawChevronAtAngle(cx, cy, angle, size, col) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.strokeStyle = col;
+    ctx.lineWidth = Math.max(1.5, size * 0.28);
+    ctx.lineCap = 'square';
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.45, -size * 0.55);
+    ctx.lineTo(size * 0.35, 0);
+    ctx.lineTo(-size * 0.45, size * 0.55);
+    ctx.stroke();
+    ctx.restore();
+  },
+
+  drawChevron(cx, cy, dir, size, col) {
+    this.drawChevronAtAngle(cx, cy, (dir - 1) * Math.PI / 2, size, col);
+  },
+
+  drawBoldArrow(cx, cy, dir, len, col) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate((dir - 1) * Math.PI / 2);
+    ctx.strokeStyle = col;
+    ctx.fillStyle = col;
+    ctx.lineWidth = Math.max(2, len * 0.24);
+    ctx.beginPath();
+    ctx.moveTo(-len * 0.65, 0);
+    ctx.lineTo(len * 0.35, 0);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(len * 0.85, 0);
+    ctx.lineTo(len * 0.15, -len * 0.52);
+    ctx.lineTo(len * 0.15, len * 0.52);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  },
+
+  drawBelt(e, p, w, h, cx, cy, ts, schem, t, drawItems = true) {
+    const tier = BUILDINGS[e.type].tier;
+    if (schem) {
+      ctx.fillStyle = '#1b1c1f';
+      ctx.fillRect(p.x, p.y, w, h);
+      return;
+    }
+
+    const rail = Math.max(2, ts * 0.11);
+    const railCol = tier === 3 ? '#d4a24c' : tier === 2 ? '#8ecae6' : '#63666e';
+    const chevCol = tier === 3 ? '#f5d796' : tier === 2 ? '#d8f1fc' : '#d8dce0';
+    const phase = (t * (1.3 * tier)) % 1;
+    const turnFrom = this.getIncomingBeltDir(e);
+
+    if (turnFrom === -1) {
+      // Straight belt (clipped to tile so end chevrons never overhang)
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(p.x, p.y, w, h);
+      ctx.clip();
+
+      ctx.fillStyle = '#1b1c1f';
+      ctx.fillRect(p.x, p.y, w, h);
+
+      // Subtle animated tread slats
+      ctx.fillStyle = '#27292f';
+      const slat = Math.max(1, ts * 0.06);
+      for (let k = 0; k < 4; k++) {
+        const frac = (phase + k * 0.25) % 1;
+        if (e.dir % 2 === 0) {
+          const sy = p.y + (e.dir === 2 ? frac : 1 - frac) * h;
+          ctx.fillRect(p.x + rail, sy - slat / 2, w - rail * 2, slat);
+        } else {
+          const sx = p.x + (e.dir === 1 ? frac : 1 - frac) * w;
+          ctx.fillRect(sx - slat / 2, p.y + rail, slat, h - rail * 2);
+        }
+      }
+
+      // Metallic side rails + inner lip
+      ctx.fillStyle = railCol;
+      if (e.dir % 2 === 0) {
+        ctx.fillRect(p.x, p.y, rail, h);
+        ctx.fillRect(p.x + w - rail, p.y, rail, h);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(p.x + rail, p.y, 1, h);
+        ctx.fillRect(p.x + w - rail - 1, p.y, 1, h);
+      } else {
+        ctx.fillRect(p.x, p.y, w, rail);
+        ctx.fillRect(p.x, p.y + h - rail, w, rail);
+        ctx.fillStyle = 'rgba(0,0,0,0.45)';
+        ctx.fillRect(p.x, p.y + rail, w, 1);
+        ctx.fillRect(p.x, p.y + h - rail - 1, w, 1);
+      }
+
+      // Animated chevrons
+      for (let k = 0; k < 2; k++) {
+        const frac = (phase + k * 0.5) % 1;
+        const ox = e.dir === 1 ? frac : e.dir === 3 ? 1 - frac : 0.5;
+        const oy = e.dir === 2 ? frac : e.dir === 0 ? 1 - frac : 0.5;
+        this.drawChevron(p.x + ox * ts, p.y + oy * ts, e.dir, ts * 0.24, chevCol);
+      }
+      ctx.restore();
+    } else {
+      // Smooth 90° curved industrial belt aligned pixel-for-pixel with straight rails
+      const pivotX = cx + (DX[turnFrom] + DX[e.dir]) * (ts / 2);
+      const pivotY = cy + (DY[turnFrom] + DY[e.dir]) * (ts / 2);
+      const { a0, da } = getTurnAngles(turnFrom, e.dir);
+      const ccw = da < 0;
+      const trackR = ts * 0.5;
+      const trackW = Math.max(2, ts - rail * 2);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(p.x, p.y, w, h);
+      ctx.clip();
+
+      // Subtle outer drop shadow on ground corner
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.lineWidth = Math.max(2, ts * 0.08);
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, ts + 1, a0, a0 + da, ccw);
+      ctx.stroke();
+
+      // Dark rubber curved track
+      ctx.strokeStyle = '#1b1c1f';
+      ctx.lineWidth = trackW;
+      ctx.lineCap = 'butt';
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, trackR, a0, a0 + da, ccw);
+      ctx.stroke();
+
+      // Animated radial tread slats along the curve
+      ctx.strokeStyle = '#27292f';
+      ctx.lineWidth = Math.max(1, ts * 0.06);
+      for (let k = 0; k < 4; k++) {
+        const u = (phase + k * 0.25) % 1;
+        const ang = a0 + da * u;
+        const cos = Math.cos(ang);
+        const sin = Math.sin(ang);
+        ctx.beginPath();
+        ctx.moveTo(pivotX + cos * (rail + 0.5), pivotY + sin * (rail + 0.5));
+        ctx.lineTo(pivotX + cos * (ts - rail - 0.5), pivotY + sin * (ts - rail - 0.5));
+        ctx.stroke();
+      }
+
+      // Animated chevrons rotating along the curve tangent
+      for (let k = 0; k < 2; k++) {
+        const u = (phase + k * 0.5) % 1;
+        const ang = a0 + da * u;
+        const bx = pivotX + Math.cos(ang) * trackR;
+        const by = pivotY + Math.sin(ang) * trackR;
+        const tangent = ang + (da > 0 ? Math.PI / 2 : -Math.PI / 2);
+        this.drawChevronAtAngle(bx, by, tangent, ts * 0.23, chevCol);
+      }
+
+      // Outer curved metallic rail + inner shadow lip
+      ctx.strokeStyle = railCol;
+      ctx.lineWidth = rail;
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, ts - rail / 2, a0, a0 + da, ccw);
+      ctx.stroke();
+
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, ts - rail, a0, a0 + da, ccw);
+      ctx.stroke();
+
+      // Inner corner metallic rail cap + shadow lip
+      ctx.fillStyle = railCol;
+      ctx.beginPath();
+      ctx.moveTo(pivotX, pivotY);
+      ctx.arc(pivotX, pivotY, rail, a0, a0 + da, ccw);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(pivotX, pivotY, rail, a0, a0 + da, ccw);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    if (drawItems) {
+      for (const it of e.items) {
+        this.drawItemOnBelt(e.x, e.y, e.dir, it.pos, it.item, ts, turnFrom);
+      }
+    }
+  },
+
+  drawEntity(e, ts, schem, t) {
+    const p = Cam.w2s(e.x, e.y);
+    const w = e.size * ts;
+    const h = e.size * ts;
+    const cx = p.x + w / 2;
+    const cy = p.y + h / 2;
+
+    if (isBeltType(e.type)) {
+      this.drawBelt(e, p, w, h, cx, cy, ts, schem, t);
+    } else if (e.type === 'bridge') {
+      ctx.fillStyle = '#18191c';
+      ctx.fillRect(p.x, p.y + ts * 0.12, w, ts * 0.76);
+      this.drawChevron(p.x + ts * 0.18, cy, e.lanes.ew.dir, ts * 0.18, '#b8bdc4');
+      this.drawChevron(p.x + ts * 0.82, cy, e.lanes.ew.dir, ts * 0.18, '#b8bdc4');
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(p.x + ts * 0.22, p.y, ts * 0.64, h);
+      ctx.fillStyle = '#2b2d33';
+      ctx.fillRect(p.x + ts * 0.15, p.y, ts * 0.7, h);
+      ctx.fillStyle = '#a8adb5';
+      ctx.fillRect(p.x + ts * 0.15, p.y, Math.max(2, ts * 0.08), h);
+      ctx.fillRect(p.x + ts * 0.77, p.y, Math.max(2, ts * 0.08), h);
+      this.drawChevron(cx, p.y + ts * 0.28, e.lanes.ns.dir, ts * 0.22, '#ffffff');
+      this.drawChevron(cx, p.y + ts * 0.72, e.lanes.ns.dir, ts * 0.22, '#ffffff');
+      if (!schem) {
+        for (const it of e.lanes.ew.items) this.drawItemOnBelt(e.x, e.y, e.lanes.ew.dir, it.pos, it.item, ts);
+        for (const it of e.lanes.ns.items) this.drawItemOnBelt(e.x, e.y, e.lanes.ns.dir, it.pos, it.item, ts);
+      }
+    } else if (isSorterType(e.type)) {
+      const tier = BUILDINGS[e.type].tier || 1;
+      const tierBorder = tier === 3 ? '#d4a24c' : tier === 2 ? '#8ecae6' : '#6e727a';
+      if (e.underBelt) {
+        // Draw the live underlying belt & items first
+        this.drawBelt(
+          { x: e.x, y: e.y, type: e.underBelt.type, dir: e.underBelt.dir, items: e.underBelt.items },
+          p, w, h, cx, cy, ts, schem, t
+        );
+        // Sleek overhead gantry frame so belt and items stay clearly visible
+        ctx.fillStyle = 'rgba(24, 25, 30, 0.56)';
+        ctx.fillRect(cx - ts * 0.28, cy - ts * 0.28, ts * 0.56, ts * 0.56);
+        ctx.strokeStyle = State.selectedId === e.id ? '#ffffff' : (tier === 1 ? '#9aa0aa' : tierBorder);
+        ctx.lineWidth = State.selectedId === e.id ? 2 : 1.5;
+        ctx.strokeRect(p.x + 1.5, p.y + 1.5, w - 3, h - 3);
+      } else {
+        ctx.fillStyle = '#24252a';
+        ctx.fillRect(p.x + 1, p.y + 1, w - 2, h - 2);
+        ctx.strokeStyle = State.selectedId === e.id ? '#ffffff' : tierBorder;
+        ctx.lineWidth = State.selectedId === e.id ? 2 : 1.5;
+        ctx.strokeRect(p.x + 1.5, p.y + 1.5, w - 3, h - 3);
+
+        const intakes = [(e.dir + 2) % 4, (e.dir + 3) % 4, (e.dir + 1) % 4];
+        for (const sd of intakes) {
+          this.drawChevron(cx + DX[sd] * ts * 0.36, cy + DY[sd] * ts * 0.36, (sd + 2) % 4, ts * 0.15, '#9da1a8');
+        }
+      }
+
+      const arrowCol = e.filter ? ITEMS[e.filter].hi : (tier === 3 ? '#f5d796' : tier === 2 ? '#c5ecff' : '#ffffff');
+      this.drawBoldArrow(cx + DX[e.dir] * ts * 0.08, cy + DY[e.dir] * ts * 0.08, e.dir, ts * 0.28, arrowCol);
+
+      if (e.animT > 0 && e.animItem && ITEMS[e.animItem] && !schem) {
+        const prog = 1 - e.animT;
+        let gx = cx;
+        let gy = cy;
+        if (e.animFromDir === -1) {
+          // Pulled from underlying belt toward output direction
+          gx = cx + DX[e.dir] * ts * 0.46 * prog;
+          gy = cy + DY[e.dir] * ts * 0.46 * prog;
+        } else if (e.animToSelf) {
+          // Pulled from adjacent building onto underlying belt
+          const sd = e.animFromDir;
+          gx = cx + DX[sd] * ts * 0.46 * (1 - prog);
+          gy = cy + DY[sd] * ts * 0.46 * (1 - prog);
+        } else {
+          const sd = e.animFromDir !== undefined ? e.animFromDir : (e.dir + 2) % 4;
+          gx = prog < 0.5
+            ? cx + DX[sd] * ts * 0.42 * (1 - prog * 2)
+            : cx + DX[e.dir] * ts * 0.42 * ((prog - 0.5) * 2);
+          gy = prog < 0.5
+            ? cy + DY[sd] * ts * 0.42 * (1 - prog * 2)
+            : cy + DY[e.dir] * ts * 0.42 * ((prog - 0.5) * 2);
+        }
+        const it = ITEMS[e.animItem];
+        const sz = Math.max(4, ts * 0.3);
+        ctx.fillStyle = it.color;
+        ctx.fillRect(gx - sz / 2, gy - sz / 2, sz, sz);
+        ctx.fillStyle = it.hi;
+        ctx.fillRect(gx - sz / 2 + 1, gy - sz / 2 + 1, sz * 0.45, sz * 0.45);
+      }
+      if (State.altMode && e.filter && !schem) {
+        ctx.fillStyle = ITEMS[e.filter].color;
+        ctx.fillRect(p.x + w - ts * 0.34, p.y + 2, ts * 0.3, ts * 0.3);
+        ctx.strokeStyle = '#141416';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(p.x + w - ts * 0.34, p.y + 2, ts * 0.3, ts * 0.3);
+      }
+    } else {
+      const fam = getFamily(e.type);
+      const tier = BUILDINGS[e.type].tier || 0;
+      const [body, outl, inner] = BUILDING_PALETTE[fam] || ['#3a404c', '#181b21', '#222730'];
+
+      // Layered soft drop shadow for 3D elevation
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
+      ctx.fillRect(p.x + 3.5, p.y + 4.5, w - 1, h - 1);
+
+      // Metallic chassis base + subtle top bevel & bottom shade
+      ctx.fillStyle = body;
+      ctx.fillRect(p.x + 1, p.y + 1, w - 2, h - 2);
+      if (!schem) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+        ctx.fillRect(p.x + 2, p.y + 2, w - 4, Math.max(2, ts * 0.1));
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+        ctx.fillRect(p.x + 2, p.y + h - Math.max(2, ts * 0.1) - 1, w - 4, Math.max(2, ts * 0.1));
+      }
+
+      const tierOutl = tier === 3 ? '#e0ab4f' : tier === 2 ? '#6cc0e8' : outl;
+      ctx.strokeStyle = State.selectedId === e.id ? '#ffffff' : tierOutl;
+      ctx.lineWidth = State.selectedId === e.id ? 2.5 : (tier >= 2 ? 2 : 1.5);
+      ctx.strokeRect(p.x + 1.5, p.y + 1.5, w - 3, h - 3);
+
+      if (!schem) {
+        const pad = Math.max(3, ts * 0.17);
+        // Recessed interior machinery bay
+        ctx.fillStyle = inner;
+        ctx.fillRect(p.x + pad, p.y + pad, w - pad * 2, h - pad * 2);
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(p.x + pad + 0.5, p.y + pad + 0.5, w - pad * 2 - 1, h - pad * 2 - 1);
+
+        // Corner industrial bolts on multi-tile machines
+        if (e.size >= 2 && fam !== 'solar') {
+          const bOff = Math.max(3, ts * 0.11);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+          ctx.fillRect(p.x + bOff, p.y + bOff, 2, 2);
+          ctx.fillRect(p.x + w - bOff - 2, p.y + bOff, 2, 2);
+          ctx.fillRect(p.x + bOff, p.y + h - bOff - 2, 2, 2);
+          ctx.fillRect(p.x + w - bOff - 2, p.y + h - bOff - 2, 2, 2);
+        }
+
+        if (fam === 'hub') {
+          // 4 Corner Drone Landing Pads
+          const padSz = ts * 0.85;
+          const padOffsets = [
+            [p.x + ts * 0.35, p.y + ts * 0.35],
+            [p.x + w - ts * 0.35 - padSz, p.y + ts * 0.35],
+            [p.x + ts * 0.35, p.y + h - ts * 0.35 - padSz],
+            [p.x + w - ts * 0.35 - padSz, p.y + h - ts * 0.35 - padSz]
+          ];
+          for (const [px, py] of padOffsets) {
+            ctx.fillStyle = '#252b36';
+            ctx.fillRect(px, py, padSz, padSz);
+            ctx.strokeStyle = 'rgba(124, 210, 245, 0.35)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(px + 1, py + 1, padSz - 2, padSz - 2);
+          }
+
+          // Pulsing Central Energy Reactor Core
+          const pulse = 0.78 + 0.22 * Math.sin(t * 2.8);
+          const grad = ctx.createRadialGradient(cx, cy, ts * 0.15, cx, cy, ts * 1.45);
+          grad.addColorStop(0, `rgba(185, 240, 255, ${0.42 * pulse})`);
+          grad.addColorStop(0.55, `rgba(92, 185, 230, ${0.18 * pulse})`);
+          grad.addColorStop(1, 'rgba(92, 185, 230, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * 1.45, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Rotating inner reactor ring
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(t * 0.6);
+          ctx.strokeStyle = '#7cd2f5';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([ts * 0.35, ts * 0.18]);
+          ctx.beginPath();
+          ctx.arc(0, 0, ts * 1.05, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          // Armored inner plaque
+          ctx.fillStyle = 'rgba(20, 24, 32, 0.92)';
+          ctx.fillRect(cx - ts * 0.78, cy - ts * 0.42, ts * 1.56, ts * 0.84);
+          ctx.strokeStyle = '#9be0ff';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(cx - ts * 0.78, cy - ts * 0.42, ts * 1.56, ts * 0.84);
+          ctx.fillStyle = '#edf6ff';
+          ctx.font = `bold ${Math.max(11, Math.floor(ts * 0.48))}px monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('HUB', cx, cy);
+        } else if (fam === 'miner') {
+          // Recessed circular bore pit
+          ctx.fillStyle = '#12151b';
+          ctx.beginPath();
+          ctx.arc(cx, cy, w * 0.32, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Outer toothed drill ring
+          const drillCol = State.diamondDrills ? '#85e0f2' : (tier === 3 ? '#e6b355' : tier === 2 ? '#7ecbf2' : '#cfd6e2');
+          ctx.save();
+          ctx.translate(cx, cy);
+          if (e.active) ctx.rotate(t * (3.6 + tier * 1.8));
+          ctx.strokeStyle = drillCol;
+          ctx.lineWidth = State.diamondDrills ? 2.5 : 2;
+          ctx.strokeRect(-ts * 0.34, -ts * 0.34, ts * 0.68, ts * 0.68);
+          ctx.rotate(Math.PI / 4);
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(-ts * 0.28, -ts * 0.28, ts * 0.56, ts * 0.56);
+          ctx.restore();
+
+          // Counter-rotating central auger core
+          ctx.save();
+          ctx.translate(cx, cy);
+          if (e.active) ctx.rotate(-t * (6 + tier * 2));
+          ctx.fillStyle = e.active ? drillCol : '#6c7482';
+          ctx.beginPath();
+          ctx.arc(0, 0, ts * 0.16, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#14171d';
+          ctx.fillRect(-ts * 0.12, -1, ts * 0.24, 2);
+          ctx.restore();
+        } else if (fam === 'pump') {
+          // Detect liquid type underneath for fluid color accents
+          let isOil = false;
+          for (let dy = 0; dy < 2 && !isOil; dy++) {
+            for (let dx = 0; dx < 2 && !isOil; dx++) {
+              if (State.ores.get(keyXY(e.x + dx, e.y + dy))?.type === 'oil') isOil = true;
+            }
+          }
+          const fluidCol = isOil ? '#a47ad6' : '#58bce8';
+          const fluidHi = isOil ? '#d7b8ff' : '#c2efff';
+
+          // Horizontal twin pressure pipes across chassis
+          ctx.fillStyle = '#5d6c7a';
+          ctx.fillRect(p.x + pad, cy - ts * 0.16, w - pad * 2, ts * 0.32);
+          ctx.fillStyle = '#8fa4b8';
+          ctx.fillRect(p.x + pad, cy - ts * 0.12, w - pad * 2, Math.max(2, ts * 0.08));
+          // Vertical intake manifold
+          ctx.fillStyle = '#5d6c7a';
+          ctx.fillRect(cx - ts * 0.14, p.y + pad, ts * 0.28, h - pad * 2);
+
+          // Central cylindrical turbine sump
+          ctx.fillStyle = '#0f1c26';
+          ctx.beginPath();
+          ctx.arc(cx, cy, w * 0.31, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Fluid glow pulse when pumping
+          if (e.active) {
+            const pWave = 0.55 + 0.45 * Math.sin(t * 4.5 + e.id);
+            ctx.fillStyle = isOil
+              ? `rgba(164, 122, 214, ${(0.24 * pWave).toFixed(2)})`
+              : `rgba(88, 188, 232, ${(0.28 * pWave).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(cx, cy, w * 0.28, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Rotating 4-blade hydraulic impeller
+          ctx.save();
+          ctx.translate(cx, cy);
+          if (e.active) ctx.rotate(t * (4.2 + tier * 1.6));
+          ctx.strokeStyle = e.active ? fluidHi : '#6f8191';
+          ctx.lineWidth = Math.max(1.8, ts * 0.09);
+          for (let i = 0; i < 4; i++) {
+            const a = (i * Math.PI) / 2;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(a) * ts * 0.42, Math.sin(a) * ts * 0.42);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Outer pressurized housing ring + fluid core cap
+          ctx.strokeStyle = e.active ? fluidCol : '#4a5a68';
+          ctx.lineWidth = Math.max(1.5, ts * 0.07);
+          ctx.beginPath();
+          ctx.arc(cx, cy, w * 0.31, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = e.active ? fluidCol : '#5a6a78';
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * 0.14, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (fam === 'furnace') {
+          // Side heavy chimney vents
+          ctx.fillStyle = '#2d292d';
+          ctx.fillRect(p.x + pad + 2, cy - ts * 0.32, ts * 0.18, ts * 0.64);
+          ctx.fillRect(p.x + w - pad - ts * 0.18 - 2, cy - ts * 0.32, ts * 0.18, ts * 0.64);
+
+          // Crucible bowl
+          ctx.fillStyle = '#171417';
+          ctx.beginPath();
+          ctx.arc(cx, cy, w * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (e.active) {
+            const glow = 0.84 + 0.16 * Math.sin(t * 7 + e.id);
+            const grad = ctx.createRadialGradient(cx, cy, w * 0.04, cx, cy, w * 0.34);
+            grad.addColorStop(0, '#fff5cc');
+            grad.addColorStop(0.45, tier === 3 ? '#ffb84d' : tier === 2 ? '#f59f42' : '#e88238');
+            grad.addColorStop(1, 'rgba(201, 70, 32, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, w * 0.34 * glow, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = '#48434a';
+            ctx.beginPath();
+            ctx.arc(cx, cy, w * 0.18, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (fam === 'assembler') {
+          // Precision worktable grid
+          ctx.strokeStyle = 'rgba(130, 175, 205, 0.16)';
+          ctx.lineWidth = 1;
+          for (let g = 1; g <= 2; g++) {
+            const gx = p.x + pad + ((w - pad * 2) * g) / 3;
+            const gy = p.y + pad + ((h - pad * 2) * g) / 3;
+            ctx.beginPath();
+            ctx.moveTo(gx, p.y + pad); ctx.lineTo(gx, p.y + h - pad);
+            ctx.moveTo(p.x + pad, gy); ctx.lineTo(p.x + w - pad, gy);
+            ctx.stroke();
+          }
+
+          // Animated dual mechanical gantry arms
+          const swing = e.active ? Math.sin(t * (4.5 + tier * 1.6) + e.id) * ts * 0.32 : 0;
+          const armCol = tier === 3 ? '#e6b355' : tier === 2 ? '#7ecbf2' : '#aeb8c6';
+          ctx.fillStyle = '#2d3540';
+          ctx.fillRect(p.x + pad, cy + swing - ts * 0.1, w - pad * 2, ts * 0.2);
+          ctx.fillStyle = armCol;
+          ctx.fillRect(cx - swing * 0.85 - ts * 0.16, cy + swing - ts * 0.16, ts * 0.32, ts * 0.32);
+
+          // Glowing fabrication spark at center when active
+          if (e.active) {
+            const sp = 0.6 + 0.4 * Math.sin(t * 14 + e.id);
+            ctx.fillStyle = `rgba(145, 232, 255, ${sp})`;
+            ctx.beginPath();
+            ctx.arc(cx - swing * 0.85, cy + swing, ts * 0.14, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (fam === 'chemplant') {
+          // Determine reagent liquid color from active recipe output
+          const rec = RECIPES[e.recipeId];
+          const outKey = rec ? Object.keys(rec.out)[0] : null;
+          const outIt = outKey ? ITEMS[outKey] : null;
+          const liqCol = outIt ? outIt.color : '#58c9b5';
+          const liqHi = outIt ? outIt.hi : '#b8fff2';
+
+          // Overhead brushed-steel manifold pipes connecting twin glass vats
+          ctx.fillStyle = '#6c8088';
+          ctx.fillRect(p.x + pad + ts * 0.3, cy - ts * 0.09, w - pad * 2 - ts * 0.6, ts * 0.18);
+          ctx.fillStyle = '#a2bcc7';
+          ctx.fillRect(p.x + pad + ts * 0.3, cy - ts * 0.06, w - pad * 2 - ts * 0.6, Math.max(1.5, ts * 0.05));
+
+          // Twin cylindrical glass reaction vats (left & right)
+          const vatR = ts * 0.46;
+          const vats = [cx - ts * 0.62, cx + ts * 0.62];
+          for (let vi = 0; vi < 2; vi++) {
+            const vx = vats[vi];
+            ctx.fillStyle = '#0e191a';
+            ctx.beginPath(); ctx.arc(vx, cy, vatR, 0, Math.PI * 2); ctx.fill();
+
+            // Liquid reagent fill + swirling agitation ring when active
+            const swirl = e.active ? (0.82 + 0.16 * Math.sin(t * (3.6 + tier) + vi * 2.4 + e.id)) : 0.48;
+            ctx.fillStyle = liqCol;
+            ctx.globalAlpha = e.active ? 0.88 : 0.42;
+            ctx.beginPath(); ctx.arc(vx, cy, vatR * 0.78 * swirl, 0, Math.PI * 2); ctx.fill();
+            ctx.globalAlpha = 1;
+
+            if (e.active) {
+              ctx.save();
+              ctx.translate(vx, cy);
+              ctx.rotate(t * (vi === 0 ? 2.6 : -2.6) + e.id);
+              ctx.strokeStyle = liqHi;
+              ctx.lineWidth = Math.max(1.4, ts * 0.06);
+              ctx.beginPath();
+              ctx.arc(0, 0, vatR * 0.48, 0, Math.PI * 1.15);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Glass vessel rim & specular highlight
+            ctx.strokeStyle = '#9bb8c2';
+            ctx.lineWidth = Math.max(1.4, ts * 0.06);
+            ctx.beginPath(); ctx.arc(vx, cy, vatR, 0, Math.PI * 2); ctx.stroke();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
+            ctx.lineWidth = Math.max(1, ts * 0.045);
+            ctx.beginPath(); ctx.arc(vx, cy, vatR * 0.82, Math.PI * 1.1, Math.PI * 1.55); ctx.stroke();
+          }
+
+          // Central reaction pressure indicator core
+          ctx.fillStyle = '#182426';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.22, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = e.active ? liqHi : '#55686b';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.11, 0, Math.PI * 2); ctx.fill();
+        } else if (fam === 'pylon') {
+          // Diagonal steel lattice base
+          ctx.strokeStyle = '#6c7485';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(p.x + pad, p.y + pad); ctx.lineTo(p.x + w - pad, p.y + h - pad);
+          ctx.moveTo(p.x + w - pad, p.y + pad); ctx.lineTo(p.x + pad, p.y + h - pad);
+          ctx.stroke();
+
+          if (e.powered) {
+            const pCol = State.neonGrid ? '121, 212, 245' : '232, 180, 78';
+            const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, ts * 0.36);
+            grad.addColorStop(0, State.neonGrid ? '#eefcff' : '#fff5c4');
+            grad.addColorStop(0.5, `rgba(${pCol}, 0.85)`);
+            grad.addColorStop(1, `rgba(${pCol}, 0)`);
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, ts * 0.36, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = '#5a606e';
+            ctx.beginPath();
+            ctx.arc(cx, cy, ts * 0.16, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (fam === 'coalgen') {
+          // Glowing combustion firebox strip at bottom
+          ctx.fillStyle = e.active ? '#e88238' : '#3a373f';
+          ctx.fillRect(p.x + pad + 4, p.y + h - pad - ts * 0.28, w - pad * 2 - 8, ts * 0.18);
+
+          // Recessed turbine housing
+          ctx.fillStyle = '#15151a';
+          ctx.beginPath();
+          ctx.arc(cx, cy - ts * 0.08, ts * 0.72, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 4-blade brass turbine rotor
+          ctx.save();
+          ctx.translate(cx, cy - ts * 0.08);
+          if (e.active) ctx.rotate(t * 5.2);
+          ctx.strokeStyle = e.active ? '#e6b355' : '#6c707d';
+          ctx.lineWidth = Math.max(2.5, ts * 0.14);
+          ctx.beginPath();
+          ctx.moveTo(-ts * 0.56, 0); ctx.lineTo(ts * 0.56, 0);
+          ctx.moveTo(0, -ts * 0.56); ctx.lineTo(0, ts * 0.56);
+          ctx.stroke();
+          ctx.fillStyle = e.active ? '#fff0b8' : '#8a8e99';
+          ctx.beginPath();
+          ctx.arc(0, 0, ts * 0.18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (fam === 'wind') {
+          const dayState = getPlanetDayState();
+          const windSpd = Math.max(0.35, dayState.windNow);
+          // Concrete octagonal pad + dark wind shadow sweep
+          ctx.fillStyle = '#252c36';
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * 0.68, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#536478';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+
+          // Subtle rotating ground shadow of blades (monotonically integrated phase — never jumps or reverses!)
+          const rotAng = (this._windPhase || 0) + e.id * 1.1;
+          ctx.save();
+          ctx.translate(cx + ts * 0.12, cy + ts * 0.14);
+          ctx.rotate(rotAng);
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
+          ctx.lineWidth = Math.max(2.2, ts * 0.11);
+          ctx.lineCap = 'round';
+          for (let i = 0; i < 3; i++) {
+            const a = (i * Math.PI * 2) / 3;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(Math.cos(a) * ts * 0.78, Math.sin(a) * ts * 0.78);
+            ctx.stroke();
+          }
+          ctx.restore();
+
+          // Steel turbine tower collar
+          ctx.fillStyle = '#8fa0b3';
+          ctx.beginPath();
+          ctx.arc(cx, cy, ts * 0.24, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 3 crisp aerodynamic spinning blades
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(rotAng);
+          for (let i = 0; i < 3; i++) {
+            ctx.save();
+            ctx.rotate((i * Math.PI * 2) / 3);
+            ctx.fillStyle = '#e4effa';
+            ctx.beginPath();
+            ctx.moveTo(0, -ts * 0.05);
+            ctx.lineTo(ts * 0.84, -ts * 0.02);
+            ctx.lineTo(ts * 0.80, ts * 0.06);
+            ctx.lineTo(0, ts * 0.08);
+            ctx.closePath();
+            ctx.fill();
+            // Cyan blade tip accent
+            ctx.fillStyle = '#6ecff5';
+            ctx.fillRect(ts * 0.66, -ts * 0.02, ts * 0.14, ts * 0.06);
+            ctx.restore();
+          }
+          // Glowing nacelle hub
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath();
+          ctx.arc(0, 0, ts * 0.14, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = dayState.windMult >= 1.2 ? '#6be09a' : dayState.windMult < 0.65 ? '#e0ab4f' : '#7cd2f5';
+          ctx.beginPath();
+          ctx.arc(0, 0, ts * 0.07, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (fam === 'solar') {
+          const dayState = getPlanetDayState();
+          const sunLit = dayState.solarFactor;
+          // Deep sapphire photovoltaic cells (dimmed at night, gleaming at noon)
+          ctx.fillStyle = sunLit <= 0.05
+            ? '#132033'
+            : (State.solarBonusMult || 1) > 1 ? '#1e4a78' : '#1b3b61';
+          ctx.fillRect(p.x + pad, p.y + pad, w - pad * 2, h - pad * 2);
+
+          // Crisp silver cell grid
+          ctx.strokeStyle = sunLit <= 0.05
+            ? '#324863'
+            : (State.solarBonusMult || 1) > 1 ? '#9fe0ff' : '#6ca3cf';
+          ctx.lineWidth = 1;
+          const cells = 3;
+          for (let i = 1; i < cells; i++) {
+            const gx = p.x + pad + ((w - pad * 2) * i) / cells;
+            const gy = p.y + pad + ((h - pad * 2) * i) / cells;
+            ctx.beginPath();
+            ctx.moveTo(gx, p.y + pad); ctx.lineTo(gx, p.y + h - pad);
+            ctx.moveTo(p.x + pad, gy); ctx.lineTo(p.x + w - pad, gy);
+            ctx.stroke();
+          }
+
+          // Diagonal specular glass glint scaled by sunlight
+          if (sunLit > 0.05) {
+            ctx.fillStyle = `rgba(255, 255, 255, ${(0.04 + sunLit * 0.16).toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(p.x + pad, p.y + pad);
+            ctx.lineTo(p.x + pad + (w - pad * 2) * 0.55, p.y + pad);
+            ctx.lineTo(p.x + pad, p.y + pad + (h - pad * 2) * 0.55);
+            ctx.closePath();
+            ctx.fill();
+          }
+        } else if (fam === 'splitter') {
+          // 1x1 Configurable 4-port Splitter: green inward arrows (IN), cyan outward arrows (OUT), dark caps (OFF)
+          const ports = getSplitterPorts(e);
+          ctx.fillStyle = '#151922';
+          ctx.fillRect(p.x + pad, p.y + pad, w - pad * 2, h - pad * 2);
+          for (let d = 0; d < 4; d++) {
+            const mode = ports[d];
+            const px = cx + DX[d] * ts * 0.29;
+            const py = cy + DY[d] * ts * 0.29;
+            if (mode === 'in') {
+              this.drawChevron(px, py, (d + 2) % 4, ts * 0.22, '#6be09a');
+            } else if (mode === 'out') {
+              const isFilt = Boolean(e.filter && e.splitFilterDir === d);
+              const col = isFilt ? (ITEMS[e.filter]?.hi || '#f5d08a') : '#7ecbf2';
+              this.drawChevron(px, py, d, ts * 0.22, col);
+            } else {
+              // Closed port cap
+              ctx.fillStyle = '#2d3340';
+              ctx.fillRect(px - ts * 0.08, py - ts * 0.08, ts * 0.16, ts * 0.16);
+            }
+          }
+          // Center hub dot
+          ctx.fillStyle = e.active ? '#6be09a' : '#8da0ba';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.12, 0, Math.PI * 2); ctx.fill();
+
+          if (State.altMode && e.filter && ITEMS[e.filter]) {
+            const it = ITEMS[e.filter];
+            const bSz = Math.max(7, ts * 0.28);
+            ctx.fillStyle = it.color;
+            ctx.fillRect(cx - bSz / 2, cy - bSz / 2, bSz, bSz);
+            ctx.strokeStyle = '#111318';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(cx - bSz / 2, cy - bSz / 2, bSz, bSz);
+          }
+        } else if (fam === 'accumulator') {
+          // Industrial Battery Bank with live glowing segmented charge gauge
+          const maxMJ = BUILDINGS.accumulator?.maxMJ || 120;
+          const pct = Math.max(0, Math.min(1, (e.chargeMJ || 0) / maxMJ));
+          const rate = e.chargeRateMW || 0;
+          const cellCol = rate < -0.02 ? '#e6b355' : rate > 0.02 ? '#6be09a' : '#6ecff5';
+
+          ctx.fillStyle = '#13191d';
+          ctx.fillRect(p.x + pad + 2, p.y + pad + 2, w - pad * 2 - 4, h - pad * 2 - 4);
+          // 4 glowing charge bars stacked vertically
+          const bars = 4;
+          const innerW = w - pad * 2 - 12;
+          const innerH = h - pad * 2 - 12;
+          const barH = (innerH - (bars - 1) * 3) / bars;
+          for (let i = 0; i < bars; i++) {
+            const threshold = (i + 0.15) / bars;
+            const by = p.y + h - pad - 6 - (i + 1) * barH - i * 3;
+            ctx.fillStyle = '#1f2830';
+            ctx.fillRect(p.x + pad + 6, by, innerW, barH);
+            if (pct >= threshold) {
+              const segFill = Math.min(1, (pct - i / bars) * bars);
+              ctx.fillStyle = cellCol;
+              ctx.fillRect(p.x + pad + 6, by, innerW * segFill, barH);
+            }
+          }
+          // Charge % label when zoomed in
+          if (ts >= 28) {
+            ctx.fillStyle = '#eef4fa';
+            ctx.font = `bold ${Math.max(9, Math.floor(ts * 0.28))}px monospace`;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(`${Math.round(pct * 100)}%`, cx, cy);
+          }
+        } else if (fam === 'geothermal') {
+          // Magma-heated steam exchanger core + rising heat rings
+          const pulse = 0.78 + 0.22 * Math.sin(t * 3.6 + e.id);
+          const grad = ctx.createRadialGradient(cx, cy, ts * 0.1, cx, cy, ts * 0.95);
+          grad.addColorStop(0, `rgba(255, 232, 160, ${0.85 * pulse})`);
+          grad.addColorStop(0.45, `rgba(240, 118, 52, ${0.65 * pulse})`);
+          grad.addColorStop(1, 'rgba(180, 46, 26, 0.08)');
+          ctx.fillStyle = grad;
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.95, 0, Math.PI * 2); ctx.fill();
+
+          ctx.strokeStyle = '#9aa0ad';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.62, 0, Math.PI * 2); ctx.stroke();
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(t * 2.2);
+          ctx.strokeStyle = '#f5b878';
+          ctx.lineWidth = Math.max(2, ts * 0.1);
+          for (let i = 0; i < 3; i++) {
+            const a = (i * Math.PI * 2) / 3;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(a) * ts * 0.18, Math.sin(a) * ts * 0.18);
+            ctx.lineTo(Math.cos(a) * ts * 0.56, Math.sin(a) * ts * 0.56);
+            ctx.stroke();
+          }
+          ctx.restore();
+        } else if (fam === 'nuclear') {
+          // Cherenkov emerald-cyan fission reactor core + dual counter-rotating containment rings
+          const active = e.active;
+          const pulse = active ? (0.80 + 0.20 * Math.sin(t * 5.0 + e.id)) : 0.22;
+          const grad = ctx.createRadialGradient(cx, cy, ts * 0.08, cx, cy, ts * 1.05);
+          grad.addColorStop(0, `rgba(225, 255, 244, ${0.9 * pulse})`);
+          grad.addColorStop(0.4, `rgba(88, 240, 165, ${0.68 * pulse})`);
+          grad.addColorStop(1, 'rgba(30, 160, 130, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 1.05, 0, Math.PI * 2); ctx.fill();
+
+          for (const [rad, dirMul, col] of [[0.78, 1.3, '#64f2a8'], [0.52, -2.0, '#7cd2f5']]) {
+            ctx.save();
+            ctx.translate(cx, cy);
+            if (active) ctx.rotate(t * dirMul);
+            ctx.strokeStyle = active ? col : '#4d5c58';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([ts * 0.24, ts * 0.16]);
+            ctx.beginPath(); ctx.arc(0, 0, ts * rad, 0, Math.PI * 2); ctx.stroke();
+            ctx.restore();
+          }
+
+          ctx.fillStyle = active ? '#e6fff4' : '#586662';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.22, 0, Math.PI * 2); ctx.fill();
+        } else if (fam === 'radiator') {
+          // 5 brushed aluminum cooling fins + central copper heatpipe
+          const finCount = 5;
+          const innerW = w - pad * 2 - 4;
+          const step = innerW / finCount;
+          for (let i = 0; i < finCount; i++) {
+            const fx = p.x + pad + 2 + i * step + step * 0.15;
+            ctx.fillStyle = '#9aaec2';
+            ctx.fillRect(fx, p.y + pad + 2, Math.max(2, step * 0.55), h - pad * 2 - 4);
+            ctx.fillStyle = '#d4e4f2';
+            ctx.fillRect(fx, p.y + pad + 2, Math.max(1, step * 0.2), h - pad * 2 - 4);
+          }
+          ctx.fillStyle = '#cc7d52';
+          ctx.fillRect(p.x + pad, cy - ts * 0.08, w - pad * 2, ts * 0.16);
+        } else if (fam === 'dyson_receiver') {
+          // Parabolic Dyson ray-receiver dish + pulsing golden photon beam core
+          const active = e.active && (e.dysonRecvMW || 0) > 0.01;
+          const pulse = active ? (0.78 + 0.22 * Math.sin(t * 4.5 + e.id)) : 0.2;
+          const grad = ctx.createRadialGradient(cx, cy, ts * 0.08, cx, cy, ts * 1.08);
+          grad.addColorStop(0, `rgba(255, 246, 205, ${0.92 * pulse})`);
+          grad.addColorStop(0.42, `rgba(245, 201, 107, ${0.65 * pulse})`);
+          grad.addColorStop(1, 'rgba(217, 148, 46, 0)');
+          ctx.fillStyle = grad;
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 1.08, 0, Math.PI * 2); ctx.fill();
+
+          // Concentric collector rings
+          ctx.strokeStyle = active ? '#f5c96b' : '#73654d';
+          ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.88, 0, Math.PI * 2); ctx.stroke();
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          if (active) ctx.rotate(t * 0.75);
+          ctx.strokeStyle = active ? '#fae19b' : '#574d3d';
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([ts * 0.28, ts * 0.14]);
+          ctx.beginPath(); ctx.arc(0, 0, ts * 0.58, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+
+          // Central photon spire
+          ctx.fillStyle = active ? '#fff8d6' : '#3a3328';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.24, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = active ? '#f5c96b' : '#635846';
+          ctx.lineWidth = 1.4;
+          ctx.stroke();
+        } else if (fam === 'silo') {
+          // Armored tank dome + segmented glowing fill gauge
+          ctx.strokeStyle = '#6c7687';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(p.x + pad + 3, p.y + pad + 3, w - pad * 2 - 6, h - pad * 2 - 12);
+
+          const fill = Math.min(1, Sim.countInv(e.inv) / Sim.getSiloCap());
+          ctx.fillStyle = '#14171d';
+          ctx.fillRect(p.x + pad + 3, p.y + h - pad - 8, w - pad * 2 - 6, 6);
+          ctx.fillStyle = fill > 0.85 ? '#e0ab4f' : '#7ecbf2';
+          ctx.fillRect(p.x + pad + 4, p.y + h - pad - 7, (w - pad * 2 - 8) * fill, 4);
+
+          // Cargo Drone Offer / Request badge (supports dual Offer + Request & multi-item)
+          const sOff = Array.isArray(e.siloOfferItems) ? e.siloOfferItems : (e.siloMode === 'offer' && e.siloItem ? [e.siloItem] : []);
+          const sReq = Array.isArray(e.siloRequestItems) ? e.siloRequestItems : (e.siloMode === 'request' && e.siloItem ? [e.siloItem] : []);
+          if (sOff.length > 0 || sReq.length > 0) {
+            const isBoth = sOff.length > 0 && sReq.length > 0;
+            const isReq = sReq.length > 0 && !isBoth;
+            const badgeCol = isBoth ? '#f2cf8d' : (isReq ? '#6be09a' : '#7cd2f5');
+            const lbl = isBoth
+              ? `⇄ ${sOff.length}/${sReq.length}`
+              : (isReq
+                ? (sReq.length === 1 && ITEMS[sReq[0]] ? `DEM ${ITEMS[sReq[0]].sym}` : `DEM ×${sReq.length}`)
+                : (sOff.length === 1 && ITEMS[sOff[0]] ? `OFF ${ITEMS[sOff[0]].sym}` : `OFF ×${sOff.length}`));
+            ctx.font = `bold ${Math.max(8, Math.floor(ts * 0.22))}px monospace`;
+            const bw = Math.max(ts * 1.04, ctx.measureText(lbl).width + 8);
+            const bh = Math.max(11, ts * 0.34);
+            ctx.fillStyle = 'rgba(14, 16, 22, 0.9)';
+            ctx.fillRect(cx - bw / 2, p.y + pad + 4, bw, bh);
+            ctx.strokeStyle = badgeCol;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(cx - bw / 2 + 0.5, p.y + pad + 4.5, bw - 1, bh - 1);
+            ctx.fillStyle = badgeCol;
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(lbl, cx, p.y + pad + 4 + bh / 2);
+          }
+        } else if (fam === 'orbital_hub') {
+          // Interplanetary Orbital Relay dish + pulsing transmit/receive rings (supports dual Send + Recv!)
+          const oSend = Array.isArray(e.orbitalSendItems) ? e.orbitalSendItems : (e.orbitalMode !== 'recv' && e.orbitalItem ? [e.orbitalItem] : []);
+          const oRecv = Array.isArray(e.orbitalRecvItems) ? e.orbitalRecvItems : (e.orbitalMode === 'recv' && e.orbitalItem ? [e.orbitalItem] : []);
+          const isBoth = oSend.length > 0 && oRecv.length > 0;
+          const isRecv = oRecv.length > 0 && !isBoth;
+          const ringCol = isBoth ? '#f2cf8d' : (isRecv ? '#6be09a' : '#7cd2f5');
+          const glowCol = isBoth ? '242, 207, 141' : (isRecv ? '107, 224, 154' : '124, 210, 245');
+          const pulse = e.powered ? (0.65 + 0.35 * Math.sin(t * 4 + e.id)) : 0.25;
+
+          const grad = ctx.createRadialGradient(cx, cy, ts * 0.1, cx, cy, ts * 0.95);
+          grad.addColorStop(0, `rgba(${glowCol}, ${0.42 * pulse})`);
+          grad.addColorStop(1, `rgba(${glowCol}, 0)`);
+          ctx.fillStyle = grad;
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.95, 0, Math.PI * 2); ctx.fill();
+
+          ctx.save();
+          ctx.translate(cx, cy);
+          if (e.powered) ctx.rotate((isRecv ? -1 : 1) * t * 1.1);
+          ctx.strokeStyle = ringCol;
+          ctx.lineWidth = 2;
+          ctx.setLineDash([ts * 0.26, ts * 0.16]);
+          ctx.beginPath(); ctx.arc(0, 0, ts * 0.72, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+
+          // Center beacon core + mode label
+          ctx.fillStyle = '#141824';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.36, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = ringCol;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          ctx.fillStyle = ringCol;
+          ctx.font = `bold ${Math.max(8, Math.floor(ts * 0.28))}px monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(isBoth ? '⇄' : (isRecv ? 'IN' : 'OUT'), cx, cy);
+
+          // Filtered items summary badge in Alt mode
+          const allActive = [...oSend, ...oRecv];
+          if (State.altMode && allActive.length > 0 && ITEMS[allActive[0]]) {
+            const it = ITEMS[allActive[0]];
+            const lbl = allActive.length === 1 ? it.sym : `${it.sym} +${allActive.length - 1}`;
+            ctx.font = `bold ${Math.max(8, Math.floor(ts * 0.25))}px monospace`;
+            const bw = Math.max(ts * 0.9, ctx.measureText(lbl).width + 8);
+            const bh = Math.max(ts * 0.38, 12);
+            ctx.fillStyle = 'rgba(14, 16, 22, 0.92)';
+            ctx.fillRect(cx - bw / 2, p.y + h - pad - bh - 2, bw, bh);
+            ctx.strokeStyle = ringCol;
+            ctx.lineWidth = 1;
+            ctx.strokeRect(cx - bw / 2 + 0.5, p.y + h - pad - bh - 1.5, bw - 1, bh - 1);
+            ctx.fillStyle = it.hi;
+            ctx.fillText(lbl, cx, p.y + h - pad - bh / 2 - 2);
+          }
+        }
+
+        // Status LED (top-left) with soft glow
+        if (e.active) {
+          ctx.fillStyle = 'rgba(95, 209, 138, 0.35)';
+          ctx.beginPath();
+          ctx.arc(p.x + 6.5, p.y + 6.5, 4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.fillStyle = !e.powered && BUILDINGS[e.type].powerMW > 0 ? '#d96666' : (e.active ? '#6be09a' : '#787e8c');
+        ctx.fillRect(p.x + 4.5, p.y + 4.5, 4, 4);
+
+        // MK tier pips (top-right) for MK2 / MK3 production buildings
+        if (tier >= 2) {
+          const pipCol = tier === 3 ? '#e6b355' : '#7ecbf2';
+          for (let i = 0; i < tier; i++) {
+            ctx.fillStyle = '#111318';
+            ctx.fillRect(p.x + w - 6.5 - i * 5, p.y + 3.5, 4, 5.5);
+            ctx.fillStyle = pipCol;
+            ctx.fillRect(p.x + w - 5.5 - i * 5, p.y + 4.5, 2, 3.5);
+          }
+        }
+
+        if (State.altMode && e.recipeId && RECIPES[e.recipeId]) {
+          const outK = Object.keys(RECIPES[e.recipeId].out)[0];
+          const it = ITEMS[outK];
+          ctx.font = `bold ${Math.max(9, Math.floor(ts * 0.28))}px monospace`;
+          const pillW = Math.max(ts * 1.16, ctx.measureText(it.sym).width + 10);
+          const pillH = Math.max(ts * 0.46, 13);
+          ctx.fillStyle = 'rgba(14, 16, 22, 0.88)';
+          ctx.fillRect(cx - pillW / 2, cy - pillH / 2, pillW, pillH);
+          ctx.strokeStyle = it.color;
+          ctx.lineWidth = 1;
+          ctx.strokeRect(cx - pillW / 2 + 0.5, cy - pillH / 2 + 0.5, pillW - 1, pillH - 1);
+          ctx.fillStyle = it.hi;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(it.sym, cx, cy);
+        }
+      }
+    }
+
+    // Paused overlay badge OR blinking ⚡ if unpowered consumer / disconnected pylon
+    if (e.paused) {
+      ctx.fillStyle = 'rgba(16, 18, 22, 0.42)';
+      ctx.fillRect(p.x + 1, p.y + 1, w - 2, h - 2);
+      const badgeR = Math.max(8, Math.min(16, ts * 0.38));
+      ctx.fillStyle = 'rgba(20, 22, 26, 0.92)';
+      ctx.beginPath(); ctx.arc(cx, cy, badgeR, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#d4a24c';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.fillStyle = '#f5d796';
+      ctx.font = `bold ${Math.max(10, Math.floor(badgeR * 1.15))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⏸', cx, cy + 0.5);
+    } else if (!e.powered && (BUILDINGS[e.type].powerMW > 0 || e.type === 'pylon') && Math.floor(t * 3) % 2 === 0) {
+      ctx.fillStyle = '#d4a24c';
+      ctx.font = `bold ${Math.max(12, Math.floor(ts * 0.55))}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('⚡', cx, cy);
+    }
+    if (e.deconReq) {
+      ctx.fillStyle = 'rgba(201,84,84,0.35)';
+      ctx.fillRect(p.x, p.y, w, h);
+    }
+  },
+
+  drawItemOnBelt(tx, ty, dir, pos, itemId, ts, turnFrom = -1) {
+    const it = ITEMS[itemId];
+    if (!it) return;
+
+    let wx;
+    let wy;
+    if (turnFrom !== -1) {
+      const wpX = tx + 0.5 + (DX[turnFrom] + DX[dir]) * 0.5;
+      const wpY = ty + 0.5 + (DY[turnFrom] + DY[dir]) * 0.5;
+      const { a0, da } = getTurnAngles(turnFrom, dir);
+      const ang = a0 + da * pos;
+      wx = wpX + Math.cos(ang) * 0.5;
+      wy = wpY + Math.sin(ang) * 0.5;
+    } else {
+      let ox = 0.5;
+      let oy = 0.5;
+      if (dir === 0) oy = 1 - pos;
+      else if (dir === 2) oy = pos;
+      else if (dir === 1) ox = pos;
+      else if (dir === 3) ox = 1 - pos;
+      wx = tx + ox;
+      wy = ty + oy;
+    }
+
+    const p = Cam.w2s(wx, wy);
+    const sz = Math.max(5, ts * 0.31);
+    this.drawItemShape(p.x, p.y, sz, itemId);
+  },
+
+  drawItemShape(cx, cy, sz, itemId) {
+    const it = ITEMS[itemId];
+    if (!it) return;
+    const x = cx - sz / 2;
+    const y = cy - sz / 2;
+
+    if (FLUID_ITEMS.has(itemId)) {
+      // Cylindrical fluid canister with bright liquid band
+      const cw = sz * 0.78;
+      const ch = sz * 0.96;
+      const fx = cx - cw / 2;
+      const fy = cy - ch / 2;
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(fx + 1, fy + 1.5, cw, ch);
+      ctx.fillStyle = '#303642';
+      ctx.fillRect(fx, fy, cw, ch);
+      ctx.fillStyle = it.color;
+      ctx.fillRect(fx + 1, fy + ch * 0.22, cw - 2, ch * 0.58);
+      ctx.fillStyle = it.hi;
+      ctx.fillRect(fx + 1.5, fy + ch * 0.25, Math.max(1.5, cw * 0.3), ch * 0.45);
+      ctx.strokeStyle = 'rgba(15, 17, 22, 0.85)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(fx + 0.5, fy + 0.5, cw - 1, ch - 1);
+    } else if (it.raw) {
+      // Rugged raw ore cluster
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(x + 1, y + sz * 0.35 + 1.5, sz * 0.55, sz * 0.55);
+      ctx.fillRect(x + sz * 0.42 + 1, y + sz * 0.25 + 1.5, sz * 0.52, sz * 0.6);
+      ctx.fillStyle = it.color;
+      ctx.fillRect(x, y + sz * 0.32, sz * 0.56, sz * 0.56);
+      ctx.fillRect(x + sz * 0.42, y + sz * 0.22, sz * 0.54, sz * 0.62);
+      ctx.fillRect(x + sz * 0.22, y + sz * 0.05, sz * 0.48, sz * 0.48);
+      ctx.fillStyle = it.hi;
+      ctx.fillRect(x + sz * 0.26, y + sz * 0.1, sz * 0.26, sz * 0.2);
+      ctx.fillRect(x + sz * 0.08, y + sz * 0.38, sz * 0.22, sz * 0.18);
+    } else if (GEAR_ITEMS.has(itemId)) {
+      // Cogwheel / Motor silhouette
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.beginPath(); ctx.arc(cx + 1, cy + 1.5, sz * 0.48, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = it.color;
+      ctx.beginPath(); ctx.arc(cx, cy, sz * 0.46, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = it.hi;
+      ctx.lineWidth = Math.max(1.2, sz * 0.16);
+      ctx.beginPath();
+      ctx.moveTo(cx - sz * 0.48, cy); ctx.lineTo(cx + sz * 0.48, cy);
+      ctx.moveTo(cx, cy - sz * 0.48); ctx.lineTo(cx, cy + sz * 0.48);
+      ctx.stroke();
+      ctx.fillStyle = '#181b21';
+      ctx.beginPath(); ctx.arc(cx, cy, sz * 0.18, 0, Math.PI * 2); ctx.fill();
+    } else if (CIRCUIT_ITEMS.has(itemId)) {
+      // Electronic PCB board with gold chip
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(x + 1, y + 1.5, sz, sz);
+      ctx.fillStyle = it.color;
+      ctx.fillRect(x, y, sz, sz);
+      ctx.fillStyle = '#181b21';
+      ctx.fillRect(cx - sz * 0.24, cy - sz * 0.24, sz * 0.48, sz * 0.48);
+      ctx.fillStyle = '#f2cf8d';
+      ctx.fillRect(x + 1, y + 1, sz * 0.24, sz * 0.16);
+      ctx.fillRect(x + sz - sz * 0.26 - 1, y + sz - sz * 0.18 - 1, sz * 0.26, sz * 0.18);
+      ctx.strokeStyle = 'rgba(15, 17, 22, 0.8)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, sz - 1, sz - 1);
+    } else if (GEM_ITEMS.has(itemId)) {
+      // Faceted crystal / lens / diamond
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(Math.PI / 4);
+      const d = sz * 0.72;
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(-d / 2 + 1, -d / 2 + 1.5, d, d);
+      ctx.fillStyle = it.color;
+      ctx.fillRect(-d / 2, -d / 2, d, d);
+      ctx.fillStyle = it.hi;
+      ctx.fillRect(-d / 2 + 1, -d / 2 + 1, d * 0.48, d * 0.48);
+      ctx.restore();
+    } else if (CORE_ITEMS.has(itemId)) {
+      // Luminous high-tech energy core
+      ctx.fillStyle = it.color;
+      ctx.beginPath(); ctx.arc(cx, cy, sz * 0.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = it.hi;
+      ctx.beginPath(); ctx.arc(cx, cy, sz * 0.28, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#14171d';
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx, cy, sz * 0.5, 0, Math.PI * 2); ctx.stroke();
+    } else {
+      // Beveled metallic plate / bar
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      ctx.fillRect(x + 1, y + 1.5, sz, sz);
+      ctx.fillStyle = it.color;
+      ctx.fillRect(x, y, sz, sz);
+      ctx.fillStyle = it.hi;
+      ctx.fillRect(x + 1, y + 1, sz - 2, Math.max(1.5, sz * 0.26));
+      ctx.strokeStyle = 'rgba(18, 20, 26, 0.8)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(x + 0.5, y + 0.5, sz - 1, sz - 1);
+    }
+  }
+};

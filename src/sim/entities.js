@@ -1,0 +1,403 @@
+import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=57';
+import { isLiquidResource } from '../data/items.js?v=57';
+import {
+  BUILDINGS, getFamily,
+  isBeltType, isSorterType, isMinerType, isPumpType, isFurnaceType, isAssemblerType, isChemPlantType
+} from '../data/buildings.js?v=57';
+import { keyXY } from '../core/math.js?v=57';
+import { State } from '../core/state.js?v=57';
+
+let onEntityRemovedHandler = null;
+
+export function setOnEntityRemoved(fn) {
+  onEntityRemovedHandler = fn;
+}
+
+export function getHub() {
+  return State.entities.get(State.hubId);
+}
+
+export function makeDefaultSplitterPorts(dir = 1) {
+  const ports = ['out', 'out', 'out', 'out'];
+  ports[(dir + 2) % 4] = 'in';
+  return ports;
+}
+
+export function getSplitterPorts(ent) {
+  if (!ent) return ['out', 'out', 'in', 'out'];
+  if (!Array.isArray(ent.splitPorts) || ent.splitPorts.length !== 4) {
+    ent.splitPorts = makeDefaultSplitterPorts(ent.dir ?? 1);
+  }
+  return ent.splitPorts;
+}
+
+export function createEntity(type, x, y, dir = 0) {
+  const def = BUILDINGS[type];
+  const id = State.nextId++;
+  const ent = {
+    id, type, x, y, dir, size: def.size,
+    deconReq: false, paused: false, powered: true, temp: AMBIENT_TEMP,
+    inv: {}, outInv: {},
+    recipeId: isFurnaceType(type) ? 'r_fe' : isAssemblerType(type) ? 'r_gear' : isChemPlantType(type) ? 'r_h2cell' : null,
+    recipeAuto: isFurnaceType(type),
+    progress: 0, fuel: 0, active: false, eff: 1.0,
+    filter: null, cd: 0, animT: 0, rr: 0, animFromDir: (dir + 2) % 4, animToSelf: false, animItem: null,
+    items: isBeltType(type) ? [] : null,
+    underBelt: null,
+    lanes: type === 'bridge' ? { ns: { dir: 2, items: [] }, ew: { dir: 1, items: [] } } : null,
+    splitterQueue: type === 'splitter' ? [] : null,
+    splitIdx: 0,
+    splitPorts: type === 'splitter' ? makeDefaultSplitterPorts(dir) : null,
+    splitFilterDir: null,
+    chargeMJ: type === 'accumulator' ? 0 : 0,
+    chargeRateMW: 0,
+    orbitalMode: type === 'orbital_hub' ? 'send' : null,
+    orbitalItem: null,
+    orbitalSendItems: type === 'orbital_hub' ? [] : null,
+    orbitalRecvItems: type === 'orbital_hub' ? [] : null,
+    orbitalSendLimits: type === 'orbital_hub' ? {} : null,
+    orbitalRecvLimits: type === 'orbital_hub' ? {} : null,
+    orbitalCd: 0,
+    cargoCount: type === 'orbital_hub' ? 0 : 0,
+    fuelInv: type === 'orbital_hub' ? {} : null,
+    orbitalBatch: type === 'orbital_hub' ? (def.batchSize || 25) : 0,
+    orbitalStatus: type === 'orbital_hub' ? 'Configure des ressources en Envoi / Réception' : '',
+    siloMode: type === 'silo' ? 'storage' : null,
+    siloItem: null,
+    siloOfferItems: type === 'silo' ? [] : null,
+    siloRequestItems: type === 'silo' ? [] : null,
+    siloReqLimits: type === 'silo' ? {} : null,
+    siloMaxCap: null,
+    droneMinBatch: null,
+    siloTarget: type === 'silo' ? 50 : 0
+  };
+  State.entities.set(id, ent);
+  for (let dy = 0; dy < def.size; dy++) {
+    for (let dx = 0; dx < def.size; dx++) {
+      State.grid.set(keyXY(x + dx, y + dy), id);
+    }
+  }
+  return ent;
+}
+
+export function removeEntity(ent) {
+  for (let dy = 0; dy < ent.size; dy++) {
+    for (let dx = 0; dx < ent.size; dx++) {
+      State.grid.delete(keyXY(ent.x + dx, ent.y + dy));
+    }
+  }
+  State.entities.delete(ent.id);
+  if (State.selectedId === ent.id) {
+    State.selectedId = null;
+    if (onEntityRemovedHandler) onEntityRemovedHandler(ent);
+  }
+}
+
+export function getAt(tx, ty) {
+  const id = State.grid.get(keyXY(tx, ty));
+  return id ? State.entities.get(id) : null;
+}
+
+function isInPlaceUpgrade(type, tx, ty) {
+  const def = BUILDINGS[type];
+  const ex = getAt(tx, ty);
+  if (!ex || ex.x !== tx || ex.y !== ty || ex.size !== def.size) return false;
+  if (getFamily(type) !== getFamily(ex.type)) return false;
+  return (def.tier || 0) > (BUILDINGS[ex.type].tier || 0);
+}
+
+export function canPlace(type, tx, ty, dir = State.toolDir) {
+  const def = BUILDINGS[type];
+  if (!def || !def.buildable || !def.unlocked || isSorterType(type)) return false;
+
+  const upgradeTarget = isInPlaceUpgrade(type, tx, ty) ? getAt(tx, ty) : null;
+
+  for (let dy = 0; dy < def.size; dy++) {
+    for (let dx = 0; dx < def.size; dx++) {
+      const x = tx + dx;
+      const y = ty + dy;
+      if (Math.abs(x) >= WORLD_R || Math.abs(y) >= WORLD_R) return false;
+      if (State.ghostGrid.has(keyXY(x, y))) return false;
+      const ex = getAt(x, y);
+      if (ex) {
+        if (upgradeTarget && ex.id === upgradeTarget.id) continue;
+        if (isBeltType(type) && isBeltType(ex.type) && (ex.dir % 2 !== dir % 2)) return true;
+        return false;
+      }
+    }
+  }
+  if (isMinerType(type)) {
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const ore = State.ores.get(keyXY(tx + dx, ty + dy));
+        if (ore && !isLiquidResource(ore.type)) return true;
+      }
+    }
+    return false;
+  }
+  if (isPumpType(type)) {
+    for (let dy = 0; dy < 2; dy++) {
+      for (let dx = 0; dx < 2; dx++) {
+        const ore = State.ores.get(keyXY(tx + dx, ty + dy));
+        if (ore && isLiquidResource(ore.type)) return true;
+      }
+    }
+    return false;
+  }
+  return true;
+}
+
+export function canMoveEntityTo(ent, tx, ty) {
+  if (!ent) return { ok: false, reason: 'Bâtiment introuvable' };
+  const def = BUILDINGS[ent.type];
+  if (!def) return { ok: false, reason: 'Type invalide' };
+
+  for (let dy = 0; dy < ent.size; dy++) {
+    for (let dx = 0; dx < ent.size; dx++) {
+      const x = tx + dx;
+      const y = ty + dy;
+      if (Math.abs(x) >= WORLD_R || Math.abs(y) >= WORLD_R) {
+        return { ok: false, reason: 'Hors des limites de la carte' };
+      }
+      if (State.ghostGrid.has(keyXY(x, y))) {
+        return { ok: false, reason: 'Emplacement occupé par un chantier' };
+      }
+      const ex = getAt(x, y);
+      if (ex && ex.id !== ent.id) {
+        return { ok: false, reason: `Emplacement occupé (${BUILDINGS[ex.type]?.name || ex.type})` };
+      }
+    }
+  }
+
+  if (isMinerType(ent.type)) {
+    let okOre = false;
+    for (let dy = 0; dy < 2 && !okOre; dy++) {
+      for (let dx = 0; dx < 2 && !okOre; dx++) {
+        const ore = State.ores.get(keyXY(tx + dx, ty + dy));
+        if (ore && !isLiquidResource(ore.type)) okOre = true;
+      }
+    }
+    if (!okOre) return { ok: false, reason: 'Une Foreuse doit reposer sur un gisement solide' };
+  } else if (isPumpType(ent.type)) {
+    let okLiq = false;
+    for (let dy = 0; dy < 2 && !okLiq; dy++) {
+      for (let dx = 0; dx < 2 && !okLiq; dx++) {
+        const ore = State.ores.get(keyXY(tx + dx, ty + dy));
+        if (ore && isLiquidResource(ore.type)) okLiq = true;
+      }
+    }
+    if (!okLiq) return { ok: false, reason: 'Une Pompe doit reposer sur un gisement liquide (Eau / Pétrole)' };
+  }
+
+  return { ok: true, reason: '' };
+}
+
+export function moveEntity(ent, tx, ty, newDir = ent?.dir ?? 0) {
+  const check = canMoveEntityTo(ent, tx, ty);
+  if (!check.ok) return false;
+
+  // Remove old grid tiles
+  for (let dy = 0; dy < ent.size; dy++) {
+    for (let dx = 0; dx < ent.size; dx++) {
+      const k = keyXY(ent.x + dx, ent.y + dy);
+      if (State.grid.get(k) === ent.id) State.grid.delete(k);
+    }
+  }
+
+  const oldDir = ent.dir || 0;
+  ent.x = tx;
+  ent.y = ty;
+  ent.dir = newDir;
+  if (ent.type === 'splitter' && Array.isArray(ent.splitPorts) && newDir !== oldDir) {
+    const delta = ((newDir - oldDir) % 4 + 4) % 4;
+    const nextPorts = ['out', 'out', 'out', 'out'];
+    for (let d = 0; d < 4; d++) nextPorts[(d + delta) % 4] = ent.splitPorts[d];
+    ent.splitPorts = nextPorts;
+    if (ent.splitFilterDir !== null && ent.splitFilterDir !== undefined) {
+      ent.splitFilterDir = (ent.splitFilterDir + delta) % 4;
+    }
+  }
+
+  // Register new grid tiles
+  for (let dy = 0; dy < ent.size; dy++) {
+    for (let dx = 0; dx < ent.size; dx++) {
+      State.grid.set(keyXY(tx + dx, ty + dy), ent.id);
+    }
+  }
+  return true;
+}
+
+export function placeGhost(type, tx, ty, dir, bpMeta = null) {
+  if (!canPlace(type, tx, ty, dir)) return false;
+
+  let finalType = type;
+  const ex = getAt(tx, ty);
+  let upgradeFromId = null;
+
+  if (isInPlaceUpgrade(type, tx, ty)) {
+    upgradeFromId = ex.id;
+  } else if (isBeltType(type) && ex && isBeltType(ex.type) && (ex.dir % 2 !== dir % 2)) {
+    finalType = 'bridge';
+  }
+
+  const id = State.nextId++;
+  const g = {
+    id,
+    type: finalType,
+    x: tx,
+    y: ty,
+    dir: upgradeFromId ? ex.dir : dir,
+    size: BUILDINGS[finalType].size,
+    droneId: null,
+    replacesId: ex ? ex.id : null,
+    extraDir: ex ? ex.dir : null,
+    upgradeFromId,
+    bpMeta: bpMeta || null
+  };
+  State.ghosts.set(id, g);
+  for (let dy = 0; dy < g.size; dy++) {
+    for (let dx = 0; dx < g.size; dx++) {
+      State.ghostGrid.set(keyXY(tx + dx, ty + dy), id);
+    }
+  }
+  return true;
+}
+
+export function cancelGhost(g) {
+  if (!g.isSorterGhost) {
+    for (let dy = 0; dy < g.size; dy++) {
+      for (let dx = 0; dx < g.size; dx++) {
+        State.ghostGrid.delete(keyXY(g.x + dx, g.y + dy));
+      }
+    }
+  }
+  State.ghosts.delete(g.id);
+}
+
+/**
+ * Ensures a Silo Local has multi-item offer/request arrays, migrating legacy single-item saves.
+ */
+export function ensureSiloLogistics(e) {
+  if (!e || e.type !== 'silo') return { offer: [], request: [], reqLimits: {} };
+  if (!Array.isArray(e.siloOfferItems)) {
+    e.siloOfferItems = (e.siloMode === 'offer' && e.siloItem) ? [e.siloItem] : [];
+  }
+  if (!Array.isArray(e.siloRequestItems)) {
+    e.siloRequestItems = (e.siloMode === 'request' && e.siloItem) ? [e.siloItem] : [];
+  }
+  if (!e.siloReqLimits || typeof e.siloReqLimits !== 'object') e.siloReqLimits = {};
+  const hasOff = e.siloOfferItems.length > 0;
+  const hasReq = e.siloRequestItems.length > 0;
+  e.siloMode = hasOff && hasReq ? 'both' : hasOff ? 'offer' : hasReq ? 'request' : 'storage';
+  return { offer: e.siloOfferItems, request: e.siloRequestItems, reqLimits: e.siloReqLimits };
+}
+
+export function getSiloItemLimit(e, itemId) {
+  if (!e) return 50;
+  const { reqLimits } = ensureSiloLogistics(e);
+  const v = Number(reqLimits[itemId]);
+  return Number.isFinite(v) && v >= 1 ? Math.round(v) : (e.siloTarget || 50);
+}
+
+export function setSiloItemLimit(e, itemId, qty, maxCap = 750) {
+  if (!e || e.type !== 'silo' || !itemId) return;
+  const { reqLimits } = ensureSiloLogistics(e);
+  const n = Math.max(1, Math.min(maxCap, Math.round(Number(qty) || 1)));
+  reqLimits[itemId] = n;
+}
+
+export function getEffectiveSiloCap(e, fullCap = 500) {
+  if (!e || e.type !== 'silo') return fullCap;
+  const v = Number(e.siloMaxCap);
+  if (Number.isFinite(v) && v >= 10) return Math.min(fullCap, Math.round(v));
+  return fullCap;
+}
+
+export function setSiloMaxCap(e, qty, fullCap = 500) {
+  if (!e || e.type !== 'silo') return;
+  const n = Math.max(10, Math.min(fullCap, Math.round(Number(qty) || fullCap)));
+  e.siloMaxCap = n >= fullCap ? null : n;
+}
+
+export function getDroneMinBatch(e, defaultBatch = 5) {
+  if (!e) return defaultBatch;
+  const v = Number(e.droneMinBatch);
+  return Number.isFinite(v) && v >= 1 ? Math.round(v) : defaultBatch;
+}
+
+export function setDroneMinBatch(e, qty) {
+  if (!e) return;
+  e.droneMinBatch = Math.max(1, Math.min(100, Math.round(Number(qty) || 1)));
+}
+
+export function toggleSiloItem(e, dir, itemId) {
+  if (!e || e.type !== 'silo' || !itemId) return;
+  const { offer, request } = ensureSiloLogistics(e);
+  const target = dir === 'offer' ? offer : request;
+  const other = dir === 'offer' ? request : offer;
+  const idx = target.indexOf(itemId);
+  if (idx >= 0) {
+    target.splice(idx, 1);
+  } else {
+    target.push(itemId);
+    const oIdx = other.indexOf(itemId);
+    if (oIdx >= 0) other.splice(oIdx, 1);
+  }
+  ensureSiloLogistics(e);
+}
+
+/**
+ * Ensures a Relais Orbital has multi-item send/recv arrays, migrating legacy single-item saves.
+ */
+export function ensureOrbitalLogistics(e) {
+  if (!e || e.type !== 'orbital_hub') return { send: [], recv: [], sendLimits: {}, recvLimits: {} };
+  if (!Array.isArray(e.orbitalSendItems)) {
+    e.orbitalSendItems = (e.orbitalMode !== 'recv' && e.orbitalItem) ? [e.orbitalItem] : [];
+  }
+  if (!Array.isArray(e.orbitalRecvItems)) {
+    e.orbitalRecvItems = (e.orbitalMode === 'recv' && e.orbitalItem) ? [e.orbitalItem] : [];
+  }
+  if (!e.orbitalSendLimits || typeof e.orbitalSendLimits !== 'object') e.orbitalSendLimits = {};
+  if (!e.orbitalRecvLimits || typeof e.orbitalRecvLimits !== 'object') e.orbitalRecvLimits = {};
+  const hasSend = e.orbitalSendItems.length > 0;
+  const hasRecv = e.orbitalRecvItems.length > 0;
+  e.orbitalMode = hasSend && hasRecv ? 'both' : hasRecv ? 'recv' : hasSend ? 'send' : 'idle';
+  return {
+    send: e.orbitalSendItems,
+    recv: e.orbitalRecvItems,
+    sendLimits: e.orbitalSendLimits,
+    recvLimits: e.orbitalRecvLimits
+  };
+}
+
+export function getOrbitalItemLimit(e, dir, itemId) {
+  if (!e) return 50;
+  const { sendLimits, recvLimits } = ensureOrbitalLogistics(e);
+  const map = dir === 'recv' ? recvLimits : sendLimits;
+  const v = Number(map[itemId]);
+  const def = Math.max((e.orbitalBatch || 25) * 2, 50);
+  return Number.isFinite(v) && v >= 1 ? Math.round(v) : def;
+}
+
+export function setOrbitalItemLimit(e, dir, itemId, qty, maxCap = 250) {
+  if (!e || e.type !== 'orbital_hub' || !itemId) return;
+  const { sendLimits, recvLimits } = ensureOrbitalLogistics(e);
+  const map = dir === 'recv' ? recvLimits : sendLimits;
+  map[itemId] = Math.max(1, Math.min(maxCap, Math.round(Number(qty) || 1)));
+}
+
+export function toggleOrbitalItem(e, dir, itemId) {
+  if (!e || e.type !== 'orbital_hub' || !itemId) return;
+  const { send, recv } = ensureOrbitalLogistics(e);
+  const target = dir === 'send' ? send : recv;
+  const other = dir === 'send' ? recv : send;
+  const idx = target.indexOf(itemId);
+  if (idx >= 0) {
+    target.splice(idx, 1);
+  } else {
+    target.push(itemId);
+    const oIdx = other.indexOf(itemId);
+    if (oIdx >= 0) other.splice(oIdx, 1);
+  }
+  ensureOrbitalLogistics(e);
+}

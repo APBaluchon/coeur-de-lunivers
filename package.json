@@ -1,0 +1,10 @@
+{
+  "name": "coeur-de-l-univers",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Cœur de l'Univers — Automatisation Industrielle (16-bit)",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
