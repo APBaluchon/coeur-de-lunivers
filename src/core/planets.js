@@ -1,13 +1,13 @@
-import { WORLD_R, FIXED_DT } from '../data/constants.js?v=60';
-import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=60';
-import { mulberry32, keyXY } from './math.js?v=60';
-import { State } from './state.js?v=60';
-import { getGalaxy, getSystem, getBody, expandUniverseWithNewGalaxy } from './universeGen.js?v=60';
-import { createInitialWeather, getWeatherDef } from './weather.js?v=60';
-import { createProdStats } from '../sim/prodStats.js?v=60';
-import { createEntity } from '../sim/entities.js?v=60';
-import { spawnDrones } from '../sim/drones.js?v=60';
-import { subInv } from '../sim/inventory.js?v=60';
+import { WORLD_R, FIXED_DT } from '../data/constants.js?v=64';
+import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=64';
+import { mulberry32, keyXY } from './math.js?v=64';
+import { State } from './state.js?v=64';
+import { getGalaxy, getSystem, getBody, expandUniverseWithNewGalaxy } from './universeGen.js?v=64';
+import { createInitialWeather, getWeatherDef } from './weather.js?v=64';
+import { createProdStats } from '../sim/prodStats.js?v=64';
+import { createEntity } from '../sim/entities.js?v=64';
+import { spawnDrones } from '../sim/drones.js?v=64';
+import { subInv } from '../sim/inventory.js?v=64';
 
 export function getActivePlanet() {
   return State.planets.get(State.activePlanetId) || null;

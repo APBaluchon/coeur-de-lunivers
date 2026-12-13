@@ -1,11 +1,11 @@
-import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=60';
-import { isLiquidResource } from '../data/items.js?v=60';
+import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=64';
+import { isLiquidResource } from '../data/items.js?v=64';
 import {
   BUILDINGS, getFamily,
   isBeltType, isSorterType, isMinerType, isPumpType, isFurnaceType, isAssemblerType, isChemPlantType
-} from '../data/buildings.js?v=60';
-import { keyXY } from '../core/math.js?v=60';
-import { State } from '../core/state.js?v=60';
+} from '../data/buildings.js?v=64';
+import { keyXY } from '../core/math.js?v=64';
+import { State } from '../core/state.js?v=64';
 
 let onEntityRemovedHandler = null;
 
@@ -45,6 +45,7 @@ export function createEntity(type, x, y, dir = 0) {
     items: isBeltType(type) ? [] : null,
     underBelt: null,
     lanes: type === 'bridge' ? { ns: { dir: 2, items: [] }, ew: { dir: 1, items: [] } } : null,
+    bridgeTier: type === 'bridge' ? 1 : 0,
     splitterQueue: type === 'splitter' ? [] : null,
     splitIdx: 0,
     splitPorts: type === 'splitter' ? makeDefaultSplitterPorts(dir) : null,
@@ -98,10 +99,13 @@ export function getAt(tx, ty) {
   return id ? State.entities.get(id) : null;
 }
 
-function isInPlaceUpgrade(type, tx, ty) {
+export function isInPlaceUpgrade(type, tx, ty) {
   const def = BUILDINGS[type];
   const ex = getAt(tx, ty);
   if (!ex || ex.x !== tx || ex.y !== ty || ex.size !== def.size) return false;
+  if (isBeltType(type) && ex.type === 'bridge') {
+    return (def.tier || 1) > (ex.bridgeTier || 1);
+  }
   if (getFamily(type) !== getFamily(ex.type)) return false;
   return (def.tier || 0) > (BUILDINGS[ex.type].tier || 0);
 }
@@ -233,11 +237,17 @@ export function placeGhost(type, tx, ty, dir, bpMeta = null) {
   let finalType = type;
   const ex = getAt(tx, ty);
   let upgradeFromId = null;
+  let upgradeBridgeTier = null;
+  let bridgeTier = null;
 
   if (isInPlaceUpgrade(type, tx, ty)) {
     upgradeFromId = ex.id;
+    if (ex.type === 'bridge' && isBeltType(type)) {
+      upgradeBridgeTier = BUILDINGS[type].tier || 2;
+    }
   } else if (isBeltType(type) && ex && isBeltType(ex.type) && (ex.dir % 2 !== dir % 2)) {
     finalType = 'bridge';
+    bridgeTier = Math.max(BUILDINGS[type].tier || 1, BUILDINGS[ex.type].tier || 1);
   }
 
   const id = State.nextId++;
@@ -252,6 +262,8 @@ export function placeGhost(type, tx, ty, dir, bpMeta = null) {
     replacesId: ex ? ex.id : null,
     extraDir: ex ? ex.dir : null,
     upgradeFromId,
+    upgradeBridgeTier,
+    bridgeTier,
     bpMeta: bpMeta || null
   };
   State.ghosts.set(id, g);

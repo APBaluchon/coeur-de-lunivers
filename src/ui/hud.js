@@ -1,24 +1,24 @@
-import { ITEMS } from '../data/items.js?v=60';
-import { BUILDINGS, getFamily } from '../data/buildings.js?v=60';
-import { TECH_TREE } from '../data/techTree.js?v=60';
-import { State } from '../core/state.js?v=60';
+import { ITEMS } from '../data/items.js?v=64';
+import { BUILDINGS, getFamily } from '../data/buildings.js?v=64';
+import { TECH_TREE } from '../data/techTree.js?v=64';
+import { State } from '../core/state.js?v=64';
 import {
   getActivePlanet, getGlobalHubCount, getSystemDysonMW, getSpaceVisionLevel, getPlanetDayState
-} from '../core/planets.js?v=60';
-import { Sim } from '../sim/simulation.js?v=60';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=60';
-import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=60';
-import { collectEmpireAlerts } from '../sim/alerts.js?v=60';
-import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=60';
-import { checkAchievements } from '../sim/achievements.js?v=60';
-import { Atlas } from '../render/atlas.js?v=60';
-import { canvas } from '../render/camera.js?v=60';
-import { SFX } from '../audio/sfx.js?v=60';
-import { Music } from '../audio/music.js?v=60';
-import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=60';
-import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=60';
-import { morphInnerHtml } from './domMorph.js?v=60';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=60';
+} from '../core/planets.js?v=64';
+import { Sim } from '../sim/simulation.js?v=64';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=64';
+import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=64';
+import { collectEmpireAlerts } from '../sim/alerts.js?v=64';
+import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=64';
+import { checkAchievements } from '../sim/achievements.js?v=64';
+import { Atlas } from '../render/atlas.js?v=64';
+import { canvas } from '../render/camera.js?v=64';
+import { SFX } from '../audio/sfx.js?v=64';
+import { Music } from '../audio/music.js?v=64';
+import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=64';
+import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=64';
+import { morphInnerHtml } from './domMorph.js?v=64';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=64';
 
 export function toast(msg) {
   const box = document.getElementById('toast-box');

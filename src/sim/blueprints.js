@@ -1,8 +1,8 @@
-import { BUILDINGS } from '../data/buildings.js?v=60';
-import { State } from '../core/state.js?v=60';
-import { placeGhost, canPlace } from './entities.js?v=60';
-import { placeSorterGhost } from './sorters.js?v=60';
-import { SFX } from '../audio/sfx.js?v=60';
+import { BUILDINGS } from '../data/buildings.js?v=64';
+import { State } from '../core/state.js?v=64';
+import { placeGhost, canPlace } from './entities.js?v=64';
+import { placeSorterGhost } from './sorters.js?v=64';
+import { SFX } from '../audio/sfx.js?v=64';
 
 /**
  * Captures a set of entities & point-to-point sorters into a normalized Blueprint.

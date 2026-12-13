@@ -1,23 +1,23 @@
-import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=60';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=60';
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=64';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=64';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isMinerType
-} from '../data/buildings.js?v=60';
-import { RECIPES } from '../data/recipes.js?v=60';
-import { BIOMES } from '../data/universe.js?v=60';
-import { keyXY, heatIdx } from '../core/math.js?v=60';
-import { State } from '../core/state.js?v=60';
-import { getPlanetDayState } from '../core/planets.js?v=60';
-import { Sim } from '../sim/simulation.js?v=60';
-import { getSplitterPorts } from '../sim/entities.js?v=60';
-import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=60';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=60';
-import { isFootprintCoveredByPower } from '../sim/diagnostics.js?v=60';
-import { previewBlueprintAt } from '../sim/blueprints.js?v=60';
-import { computeBeltPath } from '../sim/beltPath.js?v=60';
-import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=60';
-import { Atlas } from './atlas.js?v=60';
-import { canvas, ctx, Cam } from './camera.js?v=60';
+} from '../data/buildings.js?v=64';
+import { RECIPES } from '../data/recipes.js?v=64';
+import { BIOMES } from '../data/universe.js?v=64';
+import { keyXY, heatIdx } from '../core/math.js?v=64';
+import { State } from '../core/state.js?v=64';
+import { getPlanetDayState } from '../core/planets.js?v=64';
+import { Sim } from '../sim/simulation.js?v=64';
+import { getSplitterPorts } from '../sim/entities.js?v=64';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=64';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=64';
+import { isFootprintCoveredByPower } from '../sim/diagnostics.js?v=64';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=64';
+import { computeBeltPath } from '../sim/beltPath.js?v=64';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=64';
+import { Atlas } from './atlas.js?v=64';
+import { canvas, ctx, Cam } from './camera.js?v=64';
 
 const BUILDING_PALETTE = {
   hub:       ['#363d4a', '#7cd2f5', '#1d222b'],
@@ -477,14 +477,26 @@ export const Render = {
       const h = e.size * ts;
       this.drawBelt(e, p, w, h, p.x + w / 2, p.y + h / 2, ts, schem, t, false);
     }
-    // 3b. All belt items cleanly on top of all belt tracks
+    // 3b. All belt items cleanly on top of all belt tracks (+ red demolition mark on marked belts)
     if (!schem) {
       for (const e of visibleBelts) {
-        if (!e.items || e.items.length === 0) continue;
-        const turnFrom = this.getIncomingBeltDir(e);
-        for (const it of e.items) {
-          this.drawItemOnBelt(e.x, e.y, e.dir, it.pos, it.item, ts, turnFrom);
+        if (e.items && e.items.length > 0) {
+          const turnFrom = this.getIncomingBeltDir(e);
+          for (const it of e.items) {
+            this.drawItemOnBelt(e.x, e.y, e.dir, it.pos, it.item, ts, turnFrom);
+          }
         }
+        if (e.deconReq) {
+          const p = Cam.w2s(e.x, e.y);
+          this.drawDeconOverlay(p.x, p.y, ts, ts, t, e.id);
+        }
+      }
+    } else {
+      for (const e of visibleBelts) {
+        if (!e.deconReq) continue;
+        const p = Cam.w2s(e.x, e.y);
+        ctx.fillStyle = 'rgba(224, 72, 72, 0.55)';
+        ctx.fillRect(p.x, p.y, ts, ts);
       }
     }
     // 3c. All other buildings & structures
@@ -1541,12 +1553,25 @@ export const Render = {
     }
 
     if (s.deconReq) {
-      ctx.fillStyle = 'rgba(201, 84, 84, 0.45)';
-      if (isHoriz) {
-        ctx.fillRect(left - armW * 0.35, top - armW / 2, spanLen + armW * 0.7, armW);
-      } else {
-        ctx.fillRect(left - armW / 2, top - armW * 0.35, armW, spanLen + armW * 0.7);
-      }
+      const pulse = 0.5 + 0.5 * Math.sin(t * 7 + s.id);
+      const rx = isHoriz ? left - armW * 0.35 : left - armW / 2;
+      const ry = isHoriz ? top - armW / 2 : top - armW * 0.35;
+      const rw = isHoriz ? spanLen + armW * 0.7 : armW;
+      const rh = isHoriz ? armW : spanLen + armW * 0.7;
+      ctx.save();
+      ctx.fillStyle = `rgba(224, 72, 72, ${0.38 + 0.2 * pulse})`;
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.strokeStyle = '#ff6b6b';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(rx + 0.5, ry + 0.5, rw - 1, rh - 1);
+      const xr = Math.max(4, Math.min(7, ts * 0.18));
+      ctx.strokeStyle = '#ffd6d6';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(mx - xr, my - xr); ctx.lineTo(mx + xr, my + xr);
+      ctx.moveTo(mx + xr, my - xr); ctx.lineTo(mx - xr, my + xr);
+      ctx.stroke();
+      ctx.restore();
     }
     ctx.restore();
   },
@@ -1756,19 +1781,22 @@ export const Render = {
     if (isBeltType(e.type)) {
       this.drawBelt(e, p, w, h, cx, cy, ts, schem, t);
     } else if (e.type === 'bridge') {
+      const bTier = e.bridgeTier || 1;
+      const railCol = bTier === 3 ? '#d4a24c' : bTier === 2 ? '#8ecae6' : '#a8adb5';
+      const chevCol = bTier === 3 ? '#f5d796' : bTier === 2 ? '#d8f1fc' : '#ffffff';
       ctx.fillStyle = '#18191c';
       ctx.fillRect(p.x, p.y + ts * 0.12, w, ts * 0.76);
-      this.drawChevron(p.x + ts * 0.18, cy, e.lanes.ew.dir, ts * 0.18, '#b8bdc4');
-      this.drawChevron(p.x + ts * 0.82, cy, e.lanes.ew.dir, ts * 0.18, '#b8bdc4');
+      this.drawChevron(p.x + ts * 0.18, cy, e.lanes.ew.dir, ts * 0.18, railCol);
+      this.drawChevron(p.x + ts * 0.82, cy, e.lanes.ew.dir, ts * 0.18, railCol);
       ctx.fillStyle = 'rgba(0,0,0,0.55)';
       ctx.fillRect(p.x + ts * 0.22, p.y, ts * 0.64, h);
       ctx.fillStyle = '#2b2d33';
       ctx.fillRect(p.x + ts * 0.15, p.y, ts * 0.7, h);
-      ctx.fillStyle = '#a8adb5';
+      ctx.fillStyle = railCol;
       ctx.fillRect(p.x + ts * 0.15, p.y, Math.max(2, ts * 0.08), h);
       ctx.fillRect(p.x + ts * 0.77, p.y, Math.max(2, ts * 0.08), h);
-      this.drawChevron(cx, p.y + ts * 0.28, e.lanes.ns.dir, ts * 0.22, '#ffffff');
-      this.drawChevron(cx, p.y + ts * 0.72, e.lanes.ns.dir, ts * 0.22, '#ffffff');
+      this.drawChevron(cx, p.y + ts * 0.28, e.lanes.ns.dir, ts * 0.22, chevCol);
+      this.drawChevron(cx, p.y + ts * 0.72, e.lanes.ns.dir, ts * 0.22, chevCol);
       if (!schem) {
         for (const it of e.lanes.ew.items) this.drawItemOnBelt(e.x, e.y, e.lanes.ew.dir, it.pos, it.item, ts);
         for (const it of e.lanes.ns.items) this.drawItemOnBelt(e.x, e.y, e.lanes.ns.dir, it.pos, it.item, ts);
@@ -2609,9 +2637,31 @@ export const Render = {
       ctx.fillText('⚡', cx, cy);
     }
     if (e.deconReq) {
-      ctx.fillStyle = 'rgba(201,84,84,0.35)';
-      ctx.fillRect(p.x, p.y, w, h);
+      this.drawDeconOverlay(p.x, p.y, w, h, t, e.id);
     }
+  },
+
+  drawDeconOverlay(x, y, w, h, t, seed = 0) {
+    const pulse = 0.5 + 0.5 * Math.sin(t * 7 + seed);
+    ctx.save();
+    ctx.fillStyle = `rgba(224, 72, 72, ${0.28 + 0.16 * pulse})`;
+    ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = `rgba(255, 102, 102, ${0.75 + 0.25 * pulse})`;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 3]);
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+    ctx.setLineDash([]);
+    const cx = x + w / 2;
+    const cy = y + h / 2;
+    const xr = Math.max(4.5, Math.min(w, h) * 0.26);
+    ctx.strokeStyle = '#ffd0d0';
+    ctx.lineWidth = Math.max(1.8, Math.min(3, Math.min(w, h) * 0.08));
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - xr, cy - xr); ctx.lineTo(cx + xr, cy + xr);
+    ctx.moveTo(cx + xr, cy - xr); ctx.lineTo(cx - xr, cy + xr);
+    ctx.stroke();
+    ctx.restore();
   },
 
   drawItemOnBelt(tx, ty, dir, pos, itemId, ts, turnFrom = -1) {

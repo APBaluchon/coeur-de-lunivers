@@ -1,16 +1,16 @@
-import { BUILDINGS } from '../data/buildings.js?v=60';
-import { State } from '../core/state.js?v=60';
+import { BUILDINGS } from '../data/buildings.js?v=64';
+import { State } from '../core/state.js?v=64';
 import {
   getHub, createEntity, removeEntity, cancelGhost,
   ensureSiloLogistics, getSiloItemLimit, getEffectiveSiloCap, getDroneMinBatch,
   ensureOrbitalLogistics, getOrbitalItemLimit
-} from './entities.js?v=60';
+} from './entities.js?v=64';
 import {
   addInv, subInv, countInv, getSiloCap,
   planBuildPickups, findNearestDeposit
-} from './inventory.js?v=60';
-import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=60';
-import { SFX } from '../audio/sfx.js?v=60';
+} from './inventory.js?v=64';
+import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=64';
+import { SFX } from '../audio/sfx.js?v=64';
 
 export function spawnDrones() {
   const hub = getHub();
@@ -359,7 +359,9 @@ export function updateDrones(dt) {
                 }
               } else if (g.upgradeFromId) {
                 const old = State.entities.get(g.upgradeFromId);
-                if (old) {
+                if (old && old.type === 'bridge' && g.upgradeBridgeTier) {
+                  old.bridgeTier = g.upgradeBridgeTier;
+                } else if (old) {
                   const oldCost = BUILDINGS[old.type]?.cost || {};
                   const saved = {
                     dir: old.dir,
@@ -414,9 +416,12 @@ export function updateDrones(dt) {
                   if (g.bpMeta.droneMinBatch != null) b.droneMinBatch = g.bpMeta.droneMinBatch;
                   if (g.bpMeta.siloTarget) b.siloTarget = g.bpMeta.siloTarget;
                 }
-                if (b.type === 'bridge' && g.extraDir !== null) {
-                  if (g.extraDir % 2 === 0) b.lanes.ns.dir = g.extraDir; else b.lanes.ew.dir = g.extraDir;
-                  if (g.dir % 2 === 0) b.lanes.ns.dir = g.dir; else b.lanes.ew.dir = g.dir;
+                if (b.type === 'bridge') {
+                  b.bridgeTier = g.bridgeTier || 1;
+                  if (g.extraDir !== null) {
+                    if (g.extraDir % 2 === 0) b.lanes.ns.dir = g.extraDir; else b.lanes.ew.dir = g.extraDir;
+                    if (g.dir % 2 === 0) b.lanes.ns.dir = g.dir; else b.lanes.ew.dir = g.dir;
+                  }
                 }
               }
               cancelGhost(g);

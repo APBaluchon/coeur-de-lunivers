@@ -1,6 +1,9 @@
-import { BUILDINGS, isBeltType, isSorterType, isExtractorType, isCrafterType } from '../data/buildings.js?v=60';
-import { RECIPES } from '../data/recipes.js?v=60';
-import { State } from '../core/state.js?v=60';
+import { BUILDINGS, isBeltType, isSorterType, isExtractorType, isPumpType, isCrafterType } from '../data/buildings.js?v=64';
+import { isLiquidResource } from '../data/items.js?v=64';
+import { RECIPES } from '../data/recipes.js?v=64';
+import { keyXY } from '../core/math.js?v=64';
+import { State } from '../core/state.js?v=64';
+import { getGasGiants } from '../core/universeGen.js?v=64';
 
 export const BELT_ITEM_SPACING = 0.34;
 
@@ -84,4 +87,69 @@ export function getBuildingSpeedSummary(type) {
   if (type === 'orbital_hub') return `10 cargos · ${def.powerMW || 8} MW`;
   if (type === 'pylon') return `R:${def.supplyR + State.pylonRangeBonus} · L:${def.linkR + State.pylonRangeBonus}`;
   return '';
+}
+
+/**
+ * Computes theoretical 100%-uptime production & consumption (/min) across all non-paused
+ * machines on the given planet(s), revealing starved bottlenecks even when actual flow is 0.
+ */
+export function computeTheoreticalRates(planets, includeGasGiants = false) {
+  const prod = new Map();
+  const cons = new Map();
+  const addP = (k, v) => prod.set(k, (prod.get(k) || 0) + v);
+  const addC = (k, v) => cons.set(k, (cons.get(k) || 0) + v);
+
+  for (const p of planets) {
+    if (!p) continue;
+    const isAct = p.id === State.activePlanetId;
+    const ents = isAct ? State.entities : p.entities;
+    const ores = isAct ? State.ores : p.ores;
+    if (!ents) continue;
+
+    for (const e of ents.values()) {
+      if (e.paused) continue;
+      if (isExtractorType(e.type) && ores) {
+        const wantLiq = isPumpType(e.type);
+        let oreType = null;
+        for (let dy = 0; dy < e.size && !oreType; dy++) {
+          for (let dx = 0; dx < e.size && !oreType; dx++) {
+            const o = ores.get(keyXY(e.x + dx, e.y + dy));
+            if (o && o.amount > 0 && isLiquidResource(o.type) === wantLiq) {
+              oreType = o.type;
+            }
+          }
+        }
+        if (oreType) addP(oreType, getMinerRate(e.type, 1.0) * 60);
+      } else if (isCrafterType(e.type) && e.recipeId && RECIPES[e.recipeId]) {
+        const rates = getCrafterRates(e.type, e.recipeId, 1.0);
+        if (rates) {
+          for (const inp of rates.inputs) addC(inp.id, inp.perSec * 60);
+          for (const out of rates.outputs) addP(out.id, out.perSec * 60);
+        }
+      } else if (e.type === 'coalgen') {
+        const def = BUILDINGS.coalgen;
+        const usesCoke = (e.inv?.coke || 0) > 0 && (e.inv?.c || 0) === 0;
+        const ft = usesCoke ? (def.fuelTime || 6.5) * 1.8 : (def.fuelTime || 6.5);
+        addC(usesCoke ? 'coke' : 'c', 60 / ft);
+      } else if (e.type === 'nuclear') {
+        const def = BUILDINGS.nuclear;
+        const usesIso = (e.inv?.isotope || 0) > 0 && (e.inv?.u || 0) === 0;
+        const ft = usesIso ? 45.0 : (def.fuelTime || 22.0);
+        addC(usesIso ? 'isotope' : 'u', 60 / ft);
+      }
+    }
+  }
+
+  if (includeGasGiants) {
+    for (const giant of getGasGiants()) {
+      const count = State.gasCollectors?.[giant.id] || 0;
+      if (count > 0 && giant.harvestItem) {
+        addP(giant.harvestItem, count * giant.harvestRatePerCollector * 60);
+      }
+    }
+  }
+
+  for (const [k, v] of prod) prod.set(k, Math.round(v));
+  for (const [k, v] of cons) cons.set(k, Math.round(v));
+  return { prod, cons };
 }

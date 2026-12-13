@@ -1,35 +1,35 @@
-import { DIR_NAME, DX, DY } from '../data/constants.js?v=60';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=60';
+import { DIR_NAME, DX, DY } from '../data/constants.js?v=64';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=64';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=60';
-import { RECIPES } from '../data/recipes.js?v=60';
-import { keyXY } from '../core/math.js?v=60';
-import { State } from '../core/state.js?v=60';
-import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=60';
-import { getBody } from '../core/universeGen.js?v=60';
+} from '../data/buildings.js?v=64';
+import { RECIPES } from '../data/recipes.js?v=64';
+import { keyXY } from '../core/math.js?v=64';
+import { State } from '../core/state.js?v=64';
+import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=64';
+import { getBody } from '../core/universeGen.js?v=64';
 import {
   CARGO_FUEL_ITEMS, BATCH_CHOICES, countBusyCargos
-} from '../sim/spaceLogistics.js?v=60';
-import { Sim } from '../sim/simulation.js?v=60';
+} from '../sim/spaceLogistics.js?v=64';
+import { Sim } from '../sim/simulation.js?v=64';
 import {
   getSplitterPorts, ensureSiloLogistics, toggleSiloItem, getSiloItemLimit, setSiloItemLimit,
   getEffectiveSiloCap, setSiloMaxCap, getDroneMinBatch, setDroneMinBatch,
   ensureOrbitalLogistics, toggleOrbitalItem, getOrbitalItemLimit, setOrbitalItemLimit
-} from '../sim/entities.js?v=60';
-import { listExtractableItems } from '../sim/inventory.js?v=60';
-import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=60';
+} from '../sim/entities.js?v=64';
+import { listExtractableItems } from '../sim/inventory.js?v=64';
+import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=64';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate, formatNum
-} from '../sim/metrics.js?v=60';
-import { getEntityDiagnostics } from '../sim/diagnostics.js?v=60';
-import { copySelectionToBlueprint } from '../sim/blueprints.js?v=60';
-import { SFX } from '../audio/sfx.js?v=60';
-import { Atlas } from '../render/atlas.js?v=60';
-import { toast, syncButtons, setCat, setTool } from './hud.js?v=60';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=60';
-import { triggerTutorial } from './tutorials.js?v=60';
-import { morphInnerHtml } from './domMorph.js?v=60';
+} from '../sim/metrics.js?v=64';
+import { getEntityDiagnostics } from '../sim/diagnostics.js?v=64';
+import { copySelectionToBlueprint } from '../sim/blueprints.js?v=64';
+import { SFX } from '../audio/sfx.js?v=64';
+import { Atlas } from '../render/atlas.js?v=64';
+import { toast, syncButtons, setCat, setTool } from './hud.js?v=64';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=64';
+import { triggerTutorial } from './tutorials.js?v=64';
+import { morphInnerHtml } from './domMorph.js?v=64';
 
 let onHudRefresh = null;
 let onOpenCodex = null;
@@ -967,11 +967,21 @@ export function renderInspector() {
       <div class="detail-row" style="margin-top:4px;"><span>Direction</span><span>${DIR_NAME[e.dir]}</span></div>
     </div>`;
   } else if (fam === 'bridge') {
-    const rate = getBeltRate('bridge');
+    const bTier = e.bridgeTier || 1;
+    const rate = getBeltRate('belt' + bTier);
     const nsMap = {};
     const ewMap = {};
     for (const it of e.lanes.ns.items) nsMap[it.item] = (nsMap[it.item] || 0) + 1;
     for (const it of e.lanes.ew.items) ewMap[it.item] = (ewMap[it.item] || 0) + 1;
+    const upgBtns = [2, 3]
+      .filter(t => t > bTier && BUILDINGS['belt' + t]?.unlocked)
+      .map(t => `<button type="button" class="btn ok" style="flex:1;justify-content:center;font-size:11px;" data-action="upgrade-bridge" data-id="${e.id}" data-belt="belt${t}">Améliorer MK${t}</button>`)
+      .join('');
+    html += `<div class="insp-card">
+      <div class="section-lbl"><span>Pont 1×1 MK${bTier} (2 Voies)</span></div>
+      <div class="detail-row"><span>Débit par voie</span><span style="color:var(--ok)">${formatRate(rate)}</span></div>
+      ${upgBtns ? `<div style="display:flex;gap:5px;margin-top:4px;">${upgBtns}</div>` : ''}
+    </div>`;
     html += `<div>
       <div class="section-lbl">Voie Nord/Sud (${e.lanes.ns.items.length} / 3) · Clic → Hub (Shift ×10)</div>
       ${renderInvRows(nsMap, { entityId: e.id, pool: 'bridge_ns' })}
@@ -979,10 +989,6 @@ export function renderInspector() {
     html += `<div>
       <div class="section-lbl">Voie Est/Ouest (${e.lanes.ew.items.length} / 3)</div>
       ${renderInvRows(ewMap, { entityId: e.id, pool: 'bridge_ew' })}
-    </div>`;
-    html += `<div>
-      <div class="section-lbl">Débit & Transfert (2 Voies)</div>
-      <div class="detail-row"><span>Débit par voie</span><span style="color:var(--ok)">${formatRate(rate)}</span></div>
     </div>`;
   } else if (fam === 'pylon') {
     html += `<div>
@@ -1821,6 +1827,18 @@ export function initInspector(refreshHud, openCodexFn = null, openSpaceFn = null
         toggleOrbitalItem(ent, btn.dataset.dir === 'recv' ? 'recv' : 'send', btn.dataset.item);
         SFX.play('click');
         renderInspector();
+      }
+      return;
+    }
+    if (action === 'upgrade-bridge') {
+      const ent = State.entities.get(Number(btn.dataset.id));
+      const bId = btn.dataset.belt;
+      if (ent && ent.type === 'bridge' && bId && BUILDINGS[bId]?.unlocked) {
+        if (Sim.placeGhost(bId, ent.x, ent.y, ent.dir)) {
+          SFX.play('place');
+          toast(`Amélioration Pont en MK${BUILDINGS[bId].tier} planifiée.`);
+          renderInspector();
+        }
       }
       return;
     }

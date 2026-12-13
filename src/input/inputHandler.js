@@ -1,26 +1,26 @@
-import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=60';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=60';
+import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=64';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=64';
 import {
   BUILDINGS, isBeltType, isSorterType, isMinerType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=60';
-import { keyXY } from '../core/math.js?v=60';
-import { State } from '../core/state.js?v=60';
-import { getPlanetDayState } from '../core/planets.js?v=60';
-import { Sim } from '../sim/simulation.js?v=60';
-import { getSplitterPorts } from '../sim/entities.js?v=60';
-import { getGeothermalMult } from '../sim/powerGrid.js?v=60';
+} from '../data/buildings.js?v=64';
+import { keyXY } from '../core/math.js?v=64';
+import { State } from '../core/state.js?v=64';
+import { getPlanetDayState } from '../core/planets.js?v=64';
+import { Sim } from '../sim/simulation.js?v=64';
+import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=64';
+import { getGeothermalMult } from '../sim/powerGrid.js?v=64';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate
-} from '../sim/metrics.js?v=60';
+} from '../sim/metrics.js?v=64';
 import {
   getEntityDiagnostics, isFootprintCoveredByPower
-} from '../sim/diagnostics.js?v=60';
-import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=60';
-import { computeBeltPath } from '../sim/beltPath.js?v=60';
-import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=60';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=60';
-import { SFX } from '../audio/sfx.js?v=60';
-import { canvas, miniCanvas, Cam } from '../render/camera.js?v=60';
+} from '../sim/diagnostics.js?v=64';
+import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=64';
+import { computeBeltPath } from '../sim/beltPath.js?v=64';
+import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=64';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=64';
+import { SFX } from '../audio/sfx.js?v=64';
+import { canvas, miniCanvas, Cam } from '../render/camera.js?v=64';
 
 export const Input = {
   keys: new Set(),
@@ -265,7 +265,8 @@ export const Input = {
           }
           lines.push(`<span style="color:var(--text-2);font-size:10px;">Shift+Clic : sélectionner toute la ligne</span>`);
         } else if (ent.type === 'bridge') {
-          lines.push(`Transfert : ${formatRate(getBeltRate('bridge'))} / voie`);
+          const bTier = ent.bridgeTier || 1;
+          lines.push(`Pont MK${bTier} · Transfert : ${formatRate(getBeltRate('belt' + bTier))} / voie`);
         } else if (ent.type === 'splitter') {
           const ports = getSplitterPorts(ent);
           const inC = ports.filter(m => m === 'in').length;
@@ -499,8 +500,8 @@ export const Input = {
             }
           }
         }
-        // If user dragged a belt line (hold + drag + release), finish the line cleanly so the next drag starts fresh!
-        if (this.beltDragged && isBeltType(State.tool)) {
+        // If user dragged a belt line (hold + drag + release), or did a 1-click in-place upgrade, finish cleanly so the next click/drag starts fresh!
+        if ((this.beltDragged || State.beltAnchor?.fromUpgrade) && isBeltType(State.tool)) {
           State.beltAnchor = null;
         }
         this.beltDragged = false;
@@ -613,10 +614,27 @@ export const Input = {
 
   handleBeltMouseDown(tx, ty, UI) {
     // 1st click: set start anchor WITHOUT placing a ghost yet (drones wait until 2 points are validated!)
+    // Exception: clicking an existing lower-tier belt or bridge upgrades it immediately (works for both 1-click and drag!)
     if (!State.beltAnchor) {
       const ex = Sim.getAt(tx, ty);
       const gid = State.ghostGrid.get(keyXY(tx, ty));
       const exG = gid ? State.ghosts.get(gid) : null;
+      const isUpgradeStart = !exG && isInPlaceUpgrade(State.tool, tx, ty);
+      if (isUpgradeStart) {
+        const ok = Sim.placeGhost(State.tool, tx, ty, State.toolDir);
+        if (ok) {
+          this.building = true;
+          this.lastTile = { tx, ty };
+          this.dragPlacedKeys.clear();
+          this.dragPlacedKeys.add(keyXY(tx, ty));
+          State.beltAnchor = { tx, ty, pending: false, fromUpgrade: true };
+          SFX.play('place');
+          UI.triggerTutorial('tut_drones');
+        } else {
+          SFX.play('error');
+        }
+        return;
+      }
       const existingBelt = (ex && isBeltType(ex.type)) || (exG && isBeltType(exG.type));
       const canStart = existingBelt || Sim.canPlace(State.tool, tx, ty, State.toolDir);
       if (canStart) {

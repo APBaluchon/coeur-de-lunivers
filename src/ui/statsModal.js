@@ -1,11 +1,12 @@
-import { FIXED_DT } from '../data/constants.js?v=60';
-import { ITEMS } from '../data/items.js?v=60';
-import { State } from '../core/state.js?v=60';
-import { getActivePlanet, getGlobalHubCount } from '../core/planets.js?v=60';
-import { summarizeProdStats } from '../sim/prodStats.js?v=60';
-import { getSpaceRouteSummaries } from '../sim/spaceLogistics.js?v=60';
-import { morphInnerHtml } from './domMorph.js?v=60';
-import { renderItemIcon } from './itemIcon.js?v=60';
+import { FIXED_DT } from '../data/constants.js?v=64';
+import { ITEMS } from '../data/items.js?v=64';
+import { State } from '../core/state.js?v=64';
+import { getActivePlanet, getGlobalHubCount } from '../core/planets.js?v=64';
+import { summarizeProdStats } from '../sim/prodStats.js?v=64';
+import { computeTheoreticalRates } from '../sim/metrics.js?v=64';
+import { getSpaceRouteSummaries } from '../sim/spaceLogistics.js?v=64';
+import { morphInnerHtml } from './domMorph.js?v=64';
+import { renderItemIcon } from './itemIcon.js?v=64';
 
 const StatsUI = {
   scope: 'planet', // 'planet' | 'global' | 'routes'
@@ -136,12 +137,39 @@ export function renderStatsModal() {
     return;
   }
 
-  const statsList = StatsUI.scope === 'global'
-    ? Array.from(State.planets.values()).map(p => p.prodStats).filter(Boolean)
-    : (activePlanet?.prodStats ? [activePlanet.prodStats] : []);
+  const planetsList = StatsUI.scope === 'global'
+    ? Array.from(State.planets.values())
+    : (activePlanet ? [activePlanet] : []);
+  const statsList = planetsList.map(p => p.prodStats).filter(Boolean);
 
   const simSec = State.tick * FIXED_DT;
-  let rows = summarizeProdStats(statsList, simSec);
+  const liveRows = summarizeProdStats(statsList, simSec);
+  const theo = computeTheoreticalRates(planetsList, StatsUI.scope === 'global');
+
+  // Merge live 60s rows with theoretical 100%-uptime rates (so starved/idle machines still appear!)
+  const byItem = new Map();
+  for (const r of liveRows) byItem.set(r.itemId, r);
+  const allItems = new Set([...byItem.keys(), ...theo.prod.keys(), ...theo.cons.keys()]);
+  let rows = [];
+  for (const itemId of allItems) {
+    const live = byItem.get(itemId);
+    const prodPerMin = live ? live.prodPerMin : 0;
+    const consPerMin = live ? live.consPerMin : 0;
+    const theoProd = theo.prod.get(itemId) || 0;
+    const theoCons = theo.cons.get(itemId) || 0;
+    if (prodPerMin === 0 && consPerMin === 0 && theoProd === 0 && theoCons === 0) continue;
+    rows.push({
+      itemId,
+      prodPerMin,
+      consPerMin,
+      netPerMin: prodPerMin - consPerMin,
+      theoProd,
+      theoCons,
+      theoNet: theoProd - theoCons,
+      sparkProd: live ? live.sparkProd : new Array(12).fill(0),
+      sparkCons: live ? live.sparkCons : new Array(12).fill(0)
+    });
+  }
 
   const q = StatsUI.search.trim().toLowerCase();
   if (q) {
@@ -152,30 +180,34 @@ export function renderStatsModal() {
     });
   }
 
-  if (StatsUI.sort === 'prod') rows.sort((a, b) => b.prodPerMin - a.prodPerMin);
-  else if (StatsUI.sort === 'cons') rows.sort((a, b) => b.consPerMin - a.consPerMin);
-  else if (StatsUI.sort === 'deficit') rows.sort((a, b) => a.netPerMin - b.netPerMin);
+  if (StatsUI.sort === 'prod') rows.sort((a, b) => (b.prodPerMin - a.prodPerMin) || (b.theoProd - a.theoProd));
+  else if (StatsUI.sort === 'cons') rows.sort((a, b) => (b.consPerMin - a.consPerMin) || (b.theoCons - a.theoCons));
+  else if (StatsUI.sort === 'deficit') rows.sort((a, b) => Math.min(a.theoNet, a.netPerMin) - Math.min(b.theoNet, b.netPerMin));
+  else rows.sort((a, b) => (b.prodPerMin + b.consPerMin + b.theoProd + b.theoCons) - (a.prodPerMin + a.consPerMin + a.theoProd + a.theoCons));
 
   const totalProd = rows.reduce((acc, r) => acc + r.prodPerMin, 0);
   const totalCons = rows.reduce((acc, r) => acc + r.consPerMin, 0);
+  const totalTheoProd = rows.reduce((acc, r) => acc + r.theoProd, 0);
+  const totalTheoCons = rows.reduce((acc, r) => acc + r.theoCons, 0);
   const deficitCount = rows.filter(r => r.netPerMin < 0).length;
+  const theoDeficitCount = rows.filter(r => r.theoNet < 0).length;
 
   if (kpiEl) {
     const accTxt = State.accCapMJ > 0
       ? `${Math.round(State.accStoredMJ)} / ${Math.round(State.accCapMJ)} MJ`
       : 'Aucun';
     morphInnerHtml(kpiEl, `
-      <div class="stats-kpi"><span>Production totale</span><b style="color:var(--ok)">+${totalProd} /min</b></div>
-      <div class="stats-kpi"><span>Consommation totale</span><b style="color:var(--warn)">-${totalCons} /min</b></div>
-      <div class="stats-kpi"><span>Flux en déficit</span><b style="color:${deficitCount > 0 ? 'var(--crit)' : 'var(--ok)'}">${deficitCount}</b></div>
+      <div class="stats-kpi"><span>Production (réelle / théo.)</span><b style="color:var(--ok)">+${totalProd} <span style="font-size:11px;opacity:.72;">/ +${totalTheoProd}</span> /min</b></div>
+      <div class="stats-kpi"><span>Conso. (réelle / théo.)</span><b style="color:var(--warn)">-${totalCons} <span style="font-size:11px;opacity:.72;">/ -${totalTheoCons}</span> /min</b></div>
+      <div class="stats-kpi"><span>Déficits (réel / théo.)</span><b style="color:${theoDeficitCount > 0 || deficitCount > 0 ? 'var(--crit)' : 'var(--ok)'}">${deficitCount} / ${theoDeficitCount}</b></div>
       <div class="stats-kpi"><span>Énergie · Stockage</span><b>${State.powerGen.toFixed(1)}/${State.powerDemand.toFixed(1)} MW · ${accTxt}</b></div>
     `);
   }
 
   if (!rows.length) {
     morphInnerHtml(bodyEl, `<div class="stats-empty">
-      Aucune production ni consommation enregistrée au cours des 60 dernières secondes.<br/>
-      <span style="color:var(--text-2)">Récolte du minerai ou lance tes foreuses, fonderies et assembleurs pour voir tes courbes en direct !</span>
+      Aucune production ni consommation enregistrée ou planifiée.<br/>
+      <span style="color:var(--text-2)">Pose des foreuses, fonderies ou assembleurs pour voir les débits réels et théoriques !</span>
     </div>`);
     return;
   }
@@ -185,9 +217,9 @@ export function renderStatsModal() {
     <thead>
       <tr>
         <th>Ressource</th>
-        <th>Production</th>
-        <th>Consommation</th>
-        <th>Bilan net</th>
+        <th>Production <span style="font-weight:400;opacity:.65;">(théo.)</span></th>
+        <th>Consommation <span style="font-weight:400;opacity:.65;">(théo.)</span></th>
+        <th>Bilan net <span style="font-weight:400;opacity:.65;">(théo.)</span></th>
         <th>Courbe 60s</th>
         <th>Stock Hub</th>
       </tr>
@@ -197,14 +229,27 @@ export function renderStatsModal() {
         const it = ITEMS[r.itemId] || { name: r.itemId, sym: r.itemId, color: '#666' };
         const netCol = r.netPerMin > 0 ? 'var(--ok)' : r.netPerMin < 0 ? 'var(--crit)' : 'var(--text-1)';
         const netSign = r.netPerMin > 0 ? '+' : '';
+        const theoCol = r.theoNet > 0 ? 'var(--ok)' : r.theoNet < 0 ? 'var(--crit)' : 'var(--text-2)';
+        const theoSign = r.theoNet > 0 ? '+' : '';
+        const prodStarved = r.theoProd > 0 && r.prodPerMin < r.theoProd * 0.65;
+        const consStarved = r.theoCons > 0 && r.consPerMin < r.theoCons * 0.65;
         const stock = StatsUI.scope === 'global'
           ? getGlobalHubCount(r.itemId)
           : (hub?.inv[r.itemId] || 0);
         return `<tr>
           <td><span class="item-inline" data-item-tip="${r.itemId}">${renderItemIcon(r.itemId, 18)}<b>${it.name}</b></span></td>
-          <td style="color:var(--ok);font-family:var(--font-mono);font-weight:700;">+${r.prodPerMin} /min</td>
-          <td style="color:${r.consPerMin > 0 ? 'var(--warn)' : 'var(--text-2)'};font-family:var(--font-mono);">-${r.consPerMin} /min</td>
-          <td style="color:${netCol};font-family:var(--font-mono);font-weight:700;">${netSign}${r.netPerMin} /min</td>
+          <td style="font-family:var(--font-mono);">
+            <div style="color:var(--ok);font-weight:700;">+${r.prodPerMin} /min</div>
+            <div style="font-size:10.5px;color:${prodStarved ? 'var(--warn)' : 'var(--text-2)'};">théo. +${r.theoProd}</div>
+          </td>
+          <td style="font-family:var(--font-mono);">
+            <div style="color:${r.consPerMin > 0 ? 'var(--warn)' : 'var(--text-2)'};">-${r.consPerMin} /min</div>
+            <div style="font-size:10.5px;color:${consStarved ? '#f2a65a' : 'var(--text-2)'};">théo. -${r.theoCons}</div>
+          </td>
+          <td style="font-family:var(--font-mono);">
+            <div style="color:${netCol};font-weight:700;">${netSign}${r.netPerMin} /min</div>
+            <div style="font-size:10.5px;color:${theoCol};font-weight:${r.theoNet < 0 ? '700' : '400'};">théo. ${theoSign}${r.theoNet}</div>
+          </td>
           <td>${renderSparkline(r.sparkProd, r.sparkCons)}</td>
           <td style="font-family:var(--font-mono);color:var(--text-0);">${stock}</td>
         </tr>`;
