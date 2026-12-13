@@ -1,5 +1,5 @@
-import { ITEMS } from '../data/items.js?v=64';
-import { BIOMES } from '../data/universe.js?v=64';
+import { ITEMS } from '../data/items.js?v=66';
+import { BIOMES } from '../data/universe.js?v=66';
 
 export const Atlas = {
   tex: {},

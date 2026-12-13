@@ -1,9 +1,9 @@
-import { FIXED_DT } from '../data/constants.js?v=64';
-import { isMinerType, isFurnaceType } from '../data/buildings.js?v=64';
-import { ACHIEVEMENTS } from '../data/achievements.js?v=64';
-import { State } from '../core/state.js?v=64';
-import { getActivePlanet, getGlobalHubCount, getPlanetDayState } from '../core/planets.js?v=64';
-import { summarizeProdStats } from './prodStats.js?v=64';
+import { FIXED_DT } from '../data/constants.js?v=66';
+import { isMinerType, isFurnaceType } from '../data/buildings.js?v=66';
+import { ACHIEVEMENTS } from '../data/achievements.js?v=66';
+import { State } from '../core/state.js?v=66';
+import { getActivePlanet, getGlobalHubCount, getPlanetDayState } from '../core/planets.js?v=66';
+import { summarizeProdStats } from './prodStats.js?v=66';
 
 function isConditionMet(id) {
   switch (id) {

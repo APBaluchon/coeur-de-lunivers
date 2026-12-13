@@ -1,8 +1,8 @@
-import { resetBuildingUnlocks } from '../data/buildings.js?v=64';
-import { resetRecipeUnlocks } from '../data/recipes.js?v=64';
-import { State, resetState } from './state.js?v=64';
-import { generateUniverse } from './universeGen.js?v=64';
-import { createPlanetState, bindPlanetToState } from './planets.js?v=64';
+import { resetBuildingUnlocks } from '../data/buildings.js?v=66';
+import { resetRecipeUnlocks } from '../data/recipes.js?v=66';
+import { State, resetState } from './state.js?v=66';
+import { generateUniverse } from './universeGen.js?v=66';
+import { createPlanetState, bindPlanetToState } from './planets.js?v=66';
 
 export function generateWorld(seed) {
   resetState(seed);

@@ -1,7 +1,7 @@
 export const BUILDINGS = {
   hub: {
     id: 'hub', family: 'hub', name: 'Hub Planétaire', size: 5, buildable: false,
-    cost: {}, powerMW: 0, genMW: 2.0, supplyR: 7, linkR: 12, heat: 0
+    cost: {}, powerMW: 0, genMW: 1.5, supplyR: 7, linkR: 12, heat: 0
   },
 
   // --- LOGISTIQUE (MK1 / MK2 / MK3) ---
@@ -41,63 +41,63 @@ export const BUILDINGS = {
   // --- PRODUCTION (MK1 / MK2 / MK3) ---
   miner: {
     id: 'miner', family: 'miner', tier: 1, name: 'Foreuse MK1', cat: 2, key: '1', size: 2, buildable: true, unlocked: true,
-    cost: { fe_p: 6, cu_p: 3 }, mineRate: 0.75, speedMult: 1.0, powerMW: 0.45, heat: 12
+    cost: { fe_p: 6, cu_p: 3 }, mineRate: 1.7, speedMult: 1.0, powerMW: 0.75, heat: 12
   },
   miner2: {
     id: 'miner2', family: 'miner', tier: 2, name: 'Foreuse MK2', cat: 2, key: '2', size: 2, buildable: true, unlocked: false, reqTech: 'j1',
-    cost: { steel: 6, gear: 4, cu_p: 4 }, mineRate: 1.5, speedMult: 2.0, powerMW: 0.85, heat: 18
+    cost: { steel: 6, gear: 4, cu_p: 4 }, mineRate: 3.4, speedMult: 2.0, powerMW: 1.5, heat: 18
   },
   miner3: {
     id: 'miner3', family: 'miner', tier: 3, name: 'Foreuse MK3', cat: 2, key: '3', size: 2, buildable: true, unlocked: false, reqTech: 'j6a',
-    cost: { alloy: 8, frame: 4, circuit: 8 }, mineRate: 3.0, speedMult: 4.0, powerMW: 1.5, heat: 26
+    cost: { alloy: 8, frame: 4, circuit: 8 }, mineRate: 6.0, speedMult: 3.5, powerMW: 2.8, heat: 26
   },
   pump: {
     id: 'pump', family: 'pump', tier: 1, name: 'Pompe MK1', cat: 2, key: '2', size: 2, buildable: true, unlocked: true,
-    cost: { fe_p: 6, cu_p: 4 }, mineRate: 0.9, speedMult: 1.0, powerMW: 0.4, heat: 6
+    cost: { fe_p: 6, cu_p: 4 }, mineRate: 1.8, speedMult: 1.0, powerMW: 0.65, heat: 6
   },
   pump2: {
     id: 'pump2', family: 'pump', tier: 2, name: 'Pompe MK2', cat: 2, key: '2', size: 2, buildable: true, unlocked: false, reqTech: 'j1',
-    cost: { steel: 6, gear: 4, cu_p: 4 }, mineRate: 1.8, speedMult: 2.0, powerMW: 0.75, heat: 10
+    cost: { steel: 6, gear: 4, cu_p: 4 }, mineRate: 3.6, speedMult: 2.0, powerMW: 1.3, heat: 10
   },
   pump3: {
     id: 'pump3', family: 'pump', tier: 3, name: 'Pompe MK3', cat: 2, key: '2', size: 2, buildable: true, unlocked: false, reqTech: 'j6a',
-    cost: { alloy: 8, frame: 4, circuit: 8 }, mineRate: 3.6, speedMult: 4.0, powerMW: 1.35, heat: 15
+    cost: { alloy: 8, frame: 4, circuit: 8 }, mineRate: 6.4, speedMult: 3.5, powerMW: 2.4, heat: 15
   },
   furnace: {
     id: 'furnace', family: 'furnace', tier: 1, name: 'Fonderie MK1', cat: 2, key: '4', size: 2, buildable: true, unlocked: true,
-    cost: { fe_p: 8, cu_p: 4 }, speedMult: 1.0, powerMW: 0.55, heat: 28
+    cost: { fe_p: 8, cu_p: 4 }, speedMult: 1.0, powerMW: 0.8, heat: 28
   },
   furnace2: {
     id: 'furnace2', family: 'furnace', tier: 2, name: 'Fonderie MK2', cat: 2, key: '5', size: 2, buildable: true, unlocked: false, reqTech: 'j1',
-    cost: { steel: 8, gear: 6, cu_p: 6 }, speedMult: 2.0, powerMW: 1.0, heat: 38
+    cost: { steel: 8, gear: 6, cu_p: 6 }, speedMult: 2.0, powerMW: 1.6, heat: 38
   },
   furnace3: {
     id: 'furnace3', family: 'furnace', tier: 3, name: 'Fonderie MK3', cat: 2, key: '6', size: 2, buildable: true, unlocked: false, reqTech: 'j6a',
-    cost: { alloy: 10, shield: 4, circuit: 8 }, speedMult: 3.5, powerMW: 1.75, heat: 50
+    cost: { alloy: 10, shield: 4, circuit: 8 }, speedMult: 3.5, powerMW: 3.0, heat: 50
   },
   assembler: {
     id: 'assembler', family: 'assembler', tier: 1, name: 'Assembleur MK1', cat: 2, key: '7', size: 3, buildable: true, unlocked: false, reqTech: 's1_3',
-    cost: { fe_p: 10, cu_p: 6, gear: 4 }, speedMult: 1.0, powerMW: 0.75, heat: 18
+    cost: { fe_p: 10, cu_p: 6, gear: 4 }, speedMult: 1.0, powerMW: 1.0, heat: 18
   },
   assembler2: {
     id: 'assembler2', family: 'assembler', tier: 2, name: 'Assembleur MK2', cat: 2, key: '8', size: 3, buildable: true, unlocked: false, reqTech: 'j2',
-    cost: { steel: 10, circuit: 6, gear: 6 }, speedMult: 2.0, powerMW: 1.35, heat: 26
+    cost: { steel: 10, circuit: 6, gear: 6 }, speedMult: 2.0, powerMW: 2.0, heat: 26
   },
   assembler3: {
     id: 'assembler3', family: 'assembler', tier: 3, name: 'Assembleur MK3', cat: 2, key: '9', size: 3, buildable: true, unlocked: false, reqTech: 'j6b',
-    cost: { alloy: 10, supra: 4, frame: 6, circuit: 10 }, speedMult: 3.5, powerMW: 2.2, heat: 36
+    cost: { alloy: 10, supra: 4, frame: 6, circuit: 10 }, speedMult: 3.5, powerMW: 3.6, heat: 36
   },
   chemplant: {
     id: 'chemplant', family: 'chemplant', tier: 1, name: 'Usine Chimique MK1', cat: 2, key: '5', size: 3, buildable: true, unlocked: false, reqTech: 's2_4',
-    cost: { steel: 10, cu_p: 8, circuit: 4 }, speedMult: 1.0, powerMW: 0.9, heat: 22
+    cost: { steel: 10, cu_p: 8, circuit: 4 }, speedMult: 1.0, powerMW: 1.2, heat: 22
   },
   chemplant2: {
     id: 'chemplant2', family: 'chemplant', tier: 2, name: 'Usine Chimique MK2', cat: 2, key: '5', size: 3, buildable: true, unlocked: false, reqTech: 'j3',
-    cost: { steel: 12, poly: 8, circuit: 8 }, speedMult: 2.0, powerMW: 1.6, heat: 30
+    cost: { steel: 12, poly: 8, circuit: 8 }, speedMult: 2.0, powerMW: 2.3, heat: 30
   },
   chemplant3: {
     id: 'chemplant3', family: 'chemplant', tier: 3, name: 'Usine Chimique MK3', cat: 2, key: '5', size: 3, buildable: true, unlocked: false, reqTech: 'j6b',
-    cost: { alloy: 10, cryo: 10, supra: 6, circuit: 10 }, speedMult: 3.5, powerMW: 2.6, heat: 42
+    cost: { alloy: 10, cryo: 10, supra: 6, circuit: 10 }, speedMult: 3.5, powerMW: 4.2, heat: 42
   },
 
   // --- ÉNERGIE & THERMIQUE ---
@@ -107,15 +107,15 @@ export const BUILDINGS = {
   },
   wind: {
     id: 'wind', family: 'wind', name: 'Éolienne', cat: 3, key: '2', size: 2, buildable: true, unlocked: false, reqTech: 's1_2',
-    cost: { fe_p: 10, cu_p: 6 }, powerMW: 0, genMW: 1.1, supplyR: 3, linkR: 10, heat: 0
+    cost: { fe_p: 10, cu_p: 6 }, powerMW: 0, genMW: 0.8, supplyR: 3, linkR: 10, heat: 0
   },
   coalgen: {
     id: 'coalgen', family: 'coalgen', name: 'Centrale Charbon', cat: 3, key: '3', size: 3, buildable: true, unlocked: false, reqTech: 's1_2',
-    cost: { fe_p: 12, cu_p: 6 }, powerMW: 0, genMW: 4.5, fuelTime: 6.5, supplyR: 3, linkR: 10, heat: 32
+    cost: { fe_p: 12, cu_p: 6 }, powerMW: 0, genMW: 3.2, fuelTime: 5.0, supplyR: 3, linkR: 10, heat: 32
   },
   solar: {
     id: 'solar', family: 'solar', name: 'Panneau Solaire', cat: 3, key: '4', size: 2, buildable: true, unlocked: false, reqTech: 's2_5',
-    cost: { steel: 4, si_ing: 4, cu_p: 4 }, powerMW: 0, genMW: 3.0, supplyR: 3, linkR: 10, heat: 0
+    cost: { steel: 4, si_ing: 4, cu_p: 4 }, powerMW: 0, genMW: 2.0, supplyR: 3, linkR: 10, heat: 0
   },
   accumulator: {
     id: 'accumulator', family: 'accumulator', name: 'Accumulateur', cat: 3, key: '5', size: 2, buildable: true, unlocked: false, reqTech: 's2_5',
@@ -123,11 +123,11 @@ export const BUILDINGS = {
   },
   geothermal: {
     id: 'geothermal', family: 'geothermal', name: 'Centrale Géothermique', cat: 3, key: '6', size: 3, buildable: true, unlocked: false, reqTech: 's5a_2',
-    cost: { alloy: 8, steel: 14, circuit: 8 }, powerMW: 0, genMW: 11.0, supplyR: 4, linkR: 12, heat: 22
+    cost: { alloy: 8, steel: 14, circuit: 8 }, powerMW: 0, genMW: 8.0, supplyR: 4, linkR: 12, heat: 22
   },
   nuclear: {
     id: 'nuclear', family: 'nuclear', name: 'Réacteur Nucléaire', cat: 3, key: '7', size: 3, buildable: true, unlocked: false, reqTech: 's6b_1',
-    cost: { alloy: 14, supra: 8, circuit: 18, frame: 10 }, powerMW: 0, genMW: 38.0, fuelTime: 22.0, supplyR: 5, linkR: 14, heat: 68
+    cost: { alloy: 14, supra: 8, circuit: 18, frame: 10 }, powerMW: 0, genMW: 26.0, fuelTime: 18.0, supplyR: 5, linkR: 14, heat: 68
   },
   radiator: {
     id: 'radiator', family: 'radiator', name: 'Radiateur Passif', cat: 3, key: '8', size: 2, buildable: true, unlocked: false, reqTech: 's2_3',
@@ -135,7 +135,7 @@ export const BUILDINGS = {
   },
   dyson_receiver: {
     id: 'dyson_receiver', family: 'dyson_receiver', name: 'Récepteur Dyson', cat: 3, key: '9', size: 3, buildable: true, unlocked: false, reqTech: 's_dyson_1',
-    cost: { frame: 8, circuit: 14, si_ing: 12, steel: 16 }, powerMW: 0, maxRecvMW: 18.0, supplyR: 5, linkR: 14, heat: 26
+    cost: { frame: 8, circuit: 14, si_ing: 12, steel: 16 }, powerMW: 0, maxRecvMW: 14.0, supplyR: 5, linkR: 14, heat: 26
   },
 
   // --- STOCKAGE & LOGISTIQUE ORBITALE ---
@@ -145,7 +145,7 @@ export const BUILDINGS = {
   },
   orbital_hub: {
     id: 'orbital_hub', family: 'orbital_hub', tier: 0, name: 'Relais Orbital', cat: 4, key: '2', size: 3, buildable: true, unlocked: false, reqTech: 'j2',
-    cost: { steel: 18, circuit: 12, gear: 10 }, capacity: 250, maxCargos: 10, batchSize: 25, fuelCap: 60, powerMW: 6.0, heat: 24
+    cost: { steel: 18, circuit: 12, gear: 10 }, capacity: 250, maxCargos: 10, batchSize: 25, fuelCap: 60, powerMW: 7.5, heat: 24
   }
 };
 

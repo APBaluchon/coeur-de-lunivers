@@ -1,6 +1,6 @@
-import { WORLD_R } from '../data/constants.js?v=64';
-import { keyXY } from '../core/math.js?v=64';
-import { State } from '../core/state.js?v=64';
+import { WORLD_R } from '../data/constants.js?v=66';
+import { keyXY } from '../core/math.js?v=66';
+import { State } from '../core/state.js?v=66';
 
 export const ZONE_PALETTE = [
   '#5ec9f2', // Cyan

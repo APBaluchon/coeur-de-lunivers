@@ -1,4 +1,4 @@
-import { TILE } from '../data/constants.js?v=64';
+import { TILE } from '../data/constants.js?v=66';
 
 export const canvas = document.getElementById('game-canvas');
 export const ctx = canvas.getContext('2d');
@@ -9,7 +9,7 @@ export const Cam = {
   x: 0,
   y: 0,
   zoom: 1.35,
-  minZ: 0.25,
+  minZ: 0.18,
   maxZ: 2.8,
 
   s2w(sx, sy) {

@@ -1,6 +1,6 @@
-import { ITEMS } from './items.js?v=64';
-import { BUILDINGS } from './buildings.js?v=64';
-import { RECIPES } from './recipes.js?v=64';
+import { ITEMS } from './items.js?v=66';
+import { BUILDINGS } from './buildings.js?v=66';
+import { RECIPES } from './recipes.js?v=66';
 
 const CAT_LABELS = {
   1: 'Cat. 1 Logistique',
@@ -39,15 +39,15 @@ const BUILDING_PURPOSE = {
   sorter3:     'Bras ultra-rapide (8/s) pour charger et vider les machines MK3 sans jamais les ralentir.',
   splitter:    'Divise un flux de tapis vers 2 ou 3 sorties (ou fusionne plusieurs entrées) avec direction et filtre configurables sur les 4 faces.',
   pylon:       'Relie les générateurs au réseau électrique et alimente toutes les machines dans son rayon.',
-  wind:        'Produit de l\'électricité propre 24h/24 sans carburant ni chaleur ; son rendement varie selon le vent de chaque planète.',
-  coalgen:     'Brûle du Charbon (ou du Coke Raffiné ×2.5) pour produire une puissance stable de 4.5 MW jour et nuit.',
-  solar:       'Produit 1.6 MW gratuitement sans chaleur tant que le soleil brille ; à coupler avec des Accumulateurs pour la nuit.',
-  accumulator: 'Stocke l\'excédent électrique (120 MJ) pendant la journée et le restitue automatiquement la nuit ou lors des pics.',
-  geothermal:  'Capte la chaleur du sous-sol sans carburant : rendement démultiplié sur les planètes chaudes et volcaniques.',
-  nuclear:     'Fournit une puissance massive (24 MW) en consommant de l\'Uranium ou des Isotopes Lourds ; forte chaleur, idéal sur mondes Cryo.',
+  wind:        'Produit 0.8 MW d\'électricité propre 24h/24 sans carburant ni chaleur ; son rendement varie selon le vent de chaque planète.',
+  coalgen:     'Brûle du Charbon (ou du Coke Raffiné ×2.5) pour produire une puissance stable de 3.2 MW jour et nuit.',
+  solar:       'Produit 2.0 MW gratuitement sans chaleur tant que le soleil brille ; à coupler avec des Accumulateurs pour la nuit.',
+  accumulator: 'Stocke l\'excédent électrique (180 MJ) pendant la journée et le restitue automatiquement la nuit ou lors des pics.',
+  geothermal:  'Capte la chaleur du sous-sol sans carburant (8 MW de base) : rendement démultiplié sur les planètes chaudes et volcaniques.',
+  nuclear:     'Fournit une puissance massive (26 MW) en consommant de l\'Uranium ou des Isotopes Lourds ; forte chaleur, idéal sur mondes Cryo.',
   radiator:    'Refroidit activement les machines proches (rayon 3) pour éviter la surchauffe et les pertes de rendement.',
   silo:        'Stocke jusqu\'à 500 items en tampon local ; dès J3, peut aussi être configuré en Offre ou Demande pour les Drones Cargo.',
-  orbital_hub: 'Port spatial (8 MW) : charge jusqu\'à 10 Cargos Orbitaux + carburant pour expédier des lots de 25 items entre planètes (temps de trajet proportionnel à la distance) ou récolter les Géantes Gazeuses.'
+  orbital_hub: 'Port spatial (7.5 MW) : charge jusqu\'à 10 Cargos Orbitaux + carburant pour expédier des lots de 25 items entre planètes (temps de trajet proportionnel à la distance) ou récolter les Géantes Gazeuses.'
 };
 
 const RECIPE_PURPOSE = {
@@ -372,7 +372,7 @@ const TECH_EXTRA_UNLOCKS = {
       summary: 'Permet de lancer des anneaux de voiles solaires autour de ton étoile natale depuis la Carte Spatiale [M]. L\'énergie rayonnée est partagée entre les Récepteurs Dyson du système.'
     },
     {
-      title: 'Récepteur Dyson (3×3 · jusqu\'à 18 MW)',
+      title: 'Récepteur Dyson (3×3 · jusqu\'à 14 MW)',
       kind: 'Bâtiment',
       summary: 'À installer sur tes planètes (cat. 3 — Énergie) et relier au réseau électrique pour capter le faisceau de l\'Essaim de Dyson de l\'étoile locale. Émet de la chaleur en charge.'
     }
