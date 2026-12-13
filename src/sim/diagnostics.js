@@ -1,11 +1,11 @@
-import { ITEMS, isLiquidResource } from '../data/items.js?v=57';
-import { BUILDINGS, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=57';
-import { RECIPES } from '../data/recipes.js?v=57';
-import { keyXY } from '../core/math.js?v=57';
-import { State } from '../core/state.js?v=57';
-import { getPlanetDayState } from '../core/planets.js?v=57';
-import { getNodeSupplyRadius, getGeothermalMult } from './powerGrid.js?v=57';
-import { countInv, getMissingCost, findNearestStorageWith } from './inventory.js?v=57';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=58';
+import { BUILDINGS, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=58';
+import { RECIPES } from '../data/recipes.js?v=58';
+import { keyXY } from '../core/math.js?v=58';
+import { State } from '../core/state.js?v=58';
+import { getPlanetDayState } from '../core/planets.js?v=58';
+import { getNodeSupplyRadius, getGeothermalMult } from './powerGrid.js?v=58';
+import { countInv, getMissingCost, findNearestStorageWith } from './inventory.js?v=58';
 
 /**
  * Checks whether a footprint (tx, ty, size) is covered by any currently powered power node.

@@ -1,12 +1,12 @@
-import { AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=57';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=57';
-import { BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=57';
-import { RECIPES } from '../data/recipes.js?v=57';
-import { keyXY } from '../core/math.js?v=57';
-import { State } from '../core/state.js?v=57';
-import { getAt, ensureOrbitalLogistics } from './entities.js?v=57';
-import { canInsert, insert, extract, listExtractableItems } from './inventory.js?v=57';
-import { collectBeltLineEntities } from './manual.js?v=57';
+import { AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=58';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=58';
+import { BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=58';
+import { RECIPES } from '../data/recipes.js?v=58';
+import { keyXY } from '../core/math.js?v=58';
+import { State } from '../core/state.js?v=58';
+import { getAt, ensureOrbitalLogistics } from './entities.js?v=58';
+import { canInsert, insert, extract, listExtractableItems } from './inventory.js?v=58';
+import { collectBeltLineEntities } from './manual.js?v=58';
 
 export const MAX_SORTER_LEN = 3;
 
@@ -40,6 +40,43 @@ export function findExistingSorterGhost(fromX, fromY, toX, toY) {
     if (g.isSorterGhost && g.fromX === fromX && g.fromY === fromY && g.toX === toX && g.toY === toY) return g;
   }
   return null;
+}
+
+export function getSorterEndpointAt(x, y, allowGhosts = false) {
+  const e = getAt(x, y);
+  if (e) return e;
+  if (!allowGhosts) return null;
+  const gid = State.ghostGrid.get(keyXY(x, y));
+  return gid ? State.ghosts.get(gid) : null;
+}
+
+/**
+ * If the user clicks the centers of two adjacent/nearby large buildings (e.g. Assembler -> Hub)
+ * and the center-to-center distance exceeds MAX_SORTER_LEN, snap to their facing edge tiles.
+ */
+export function snapSorterEndpoints(fromX, fromY, toX, toY, allowGhosts = false) {
+  const dir = getSorterDir(fromX, fromY, toX, toY);
+  if (dir === -1) return { fromX, fromY, toX, toY };
+  const len = Math.abs(toX - fromX) + Math.abs(toY - fromY);
+  if (len <= MAX_SORTER_LEN) return { fromX, fromY, toX, toY };
+
+  const src = getSorterEndpointAt(fromX, fromY, allowGhosts);
+  const dst = getSorterEndpointAt(toX, toY, allowGhosts);
+  if (!isSorterEndpoint(src) || !isSorterEndpoint(dst) || src.id === dst.id) {
+    return { fromX, fromY, toX, toY };
+  }
+
+  let sx = fromX, sy = fromY, ex = toX, ey = toY;
+  if (dir === 1) { sx = src.x + src.size - 1; ex = dst.x; }
+  else if (dir === 3) { sx = src.x; ex = dst.x + dst.size - 1; }
+  else if (dir === 2) { sy = src.y + src.size - 1; ey = dst.y; }
+  else if (dir === 0) { sy = src.y; ey = dst.y + dst.size - 1; }
+
+  const snappedLen = Math.abs(ex - sx) + Math.abs(ey - sy);
+  if (getSorterDir(sx, sy, ex, ey) === dir && snappedLen >= 1 && snappedLen <= MAX_SORTER_LEN) {
+    return { fromX: sx, fromY: sy, toX: ex, toY: ey };
+  }
+  return { fromX, fromY, toX, toY };
 }
 
 export function validateSorterSpan(type, fromX, fromY, toX, toY, allowGhosts = false, ignoreSorterId = null) {

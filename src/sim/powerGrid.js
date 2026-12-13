@@ -1,10 +1,10 @@
-import { FIXED_DT } from '../data/constants.js?v=57';
-import { BUILDINGS } from '../data/buildings.js?v=57';
-import { getSystem } from '../core/universeGen.js?v=57';
-import { getPlanetDayState } from '../core/planets.js?v=57';
-import { State } from '../core/state.js?v=57';
-import { subInv } from './inventory.js?v=57';
-import { recordCons } from './prodStats.js?v=57';
+import { FIXED_DT } from '../data/constants.js?v=58';
+import { BUILDINGS } from '../data/buildings.js?v=58';
+import { getSystem } from '../core/universeGen.js?v=58';
+import { getPlanetDayState } from '../core/planets.js?v=58';
+import { State } from '../core/state.js?v=58';
+import { subInv } from './inventory.js?v=58';
+import { recordCons } from './prodStats.js?v=58';
 
 export function getGeothermalMult(ambientTemp = 20) {
   return +Math.max(0.15, (ambientTemp + 30) / 50).toFixed(2);

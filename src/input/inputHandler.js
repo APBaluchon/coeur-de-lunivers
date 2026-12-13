@@ -1,25 +1,25 @@
-import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=57';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=57';
+import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=58';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=58';
 import {
   BUILDINGS, isBeltType, isSorterType, isMinerType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=57';
-import { keyXY } from '../core/math.js?v=57';
-import { State } from '../core/state.js?v=57';
-import { getPlanetDayState } from '../core/planets.js?v=57';
-import { Sim } from '../sim/simulation.js?v=57';
-import { getSplitterPorts } from '../sim/entities.js?v=57';
-import { getGeothermalMult } from '../sim/powerGrid.js?v=57';
+} from '../data/buildings.js?v=58';
+import { keyXY } from '../core/math.js?v=58';
+import { State } from '../core/state.js?v=58';
+import { getPlanetDayState } from '../core/planets.js?v=58';
+import { Sim } from '../sim/simulation.js?v=58';
+import { getSplitterPorts } from '../sim/entities.js?v=58';
+import { getGeothermalMult } from '../sim/powerGrid.js?v=58';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate
-} from '../sim/metrics.js?v=57';
+} from '../sim/metrics.js?v=58';
 import {
   getEntityDiagnostics, isFootprintCoveredByPower
-} from '../sim/diagnostics.js?v=57';
-import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=57';
-import { computeBeltPath } from '../sim/beltPath.js?v=57';
-import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=57';
-import { SFX } from '../audio/sfx.js?v=57';
-import { canvas, miniCanvas, Cam } from '../render/camera.js?v=57';
+} from '../sim/diagnostics.js?v=58';
+import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=58';
+import { computeBeltPath } from '../sim/beltPath.js?v=58';
+import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=58';
+import { SFX } from '../audio/sfx.js?v=58';
+import { canvas, miniCanvas, Cam } from '../render/camera.js?v=58';
 
 export const Input = {
   keys: new Set(),
@@ -489,7 +489,8 @@ export const Input = {
         if (this.sorterJustStarted && State.sorterStart && isSorterType(State.tool)) {
           const w = Cam.s2w(e.clientX, e.clientY);
           if (w.tx !== State.sorterStart.tx || w.ty !== State.sorterStart.ty) {
-            const check = Sim.validateSorterSpan(State.tool, State.sorterStart.tx, State.sorterStart.ty, w.tx, w.ty);
+            const ep = Sim.snapSorterEndpoints(State.sorterStart.tx, State.sorterStart.ty, w.tx, w.ty, true);
+            const check = Sim.validateSorterSpan(State.tool, ep.fromX, ep.fromY, ep.toX, ep.toY, true);
             if (check.ok) {
               this.finishSorterPlacement(w.tx, w.ty, UI);
             }
@@ -763,7 +764,7 @@ export const Input = {
 
   handleSorterMouseDown(tx, ty, UI) {
     if (!State.sorterStart) {
-      const src = Sim.getAt(tx, ty);
+      const src = Sim.getSorterEndpointAt(tx, ty, true);
       if (Sim.isSorterEndpoint(src)) {
         State.sorterStart = { tx, ty };
         this.sorterJustStarted = true;
@@ -784,7 +785,8 @@ export const Input = {
   finishSorterPlacement(tx, ty, UI) {
     const start = State.sorterStart;
     if (!start) return;
-    const check = Sim.validateSorterSpan(State.tool, start.tx, start.ty, tx, ty);
+    const ep = Sim.snapSorterEndpoints(start.tx, start.ty, tx, ty, true);
+    const check = Sim.validateSorterSpan(State.tool, ep.fromX, ep.fromY, ep.toX, ep.toY, true);
     if (!check.ok) {
       UI.toast(check.reason);
       return;
@@ -792,7 +794,7 @@ export const Input = {
     State.sorterStart = null;
     // In-place MK upgrade keeps existing filter without prompting again
     if (check.upgradeFrom) {
-      const placed = Sim.placeSorterGhost(State.tool, start.tx, start.ty, tx, ty, check.upgradeFrom.filter || null);
+      const placed = Sim.placeSorterGhost(State.tool, ep.fromX, ep.fromY, ep.toX, ep.toY, check.upgradeFrom.filter || null);
       if (placed) {
         SFX.play('place');
         UI.toast(`Amélioration ${BUILDINGS[State.tool].name} planifiée.`);
@@ -802,10 +804,10 @@ export const Input = {
     // Open source-resource picker right next to the new Sorter!
     UI.openSorterPicker({
       type: State.tool,
-      fromX: start.tx,
-      fromY: start.ty,
-      toX: tx,
-      toY: ty,
+      fromX: ep.fromX,
+      fromY: ep.fromY,
+      toX: ep.toX,
+      toY: ep.toY,
       dir: check.dir
     });
   },

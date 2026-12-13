@@ -1,9 +1,9 @@
-import { SaveSys } from '../core/saveSystem.js?v=57';
-import { generateWorld } from '../core/worldGen.js?v=57';
-import { Cam } from '../render/camera.js?v=57';
-import { closeModals, renderDock, syncButtons, toast } from './hud.js?v=57';
-import { closeInspector } from './inspector.js?v=57';
-import { resetTutorialRuntime, resetAllTutorials, loadTutorialPrefs, triggerTutorial } from './tutorials.js?v=57';
+import { SaveSys } from '../core/saveSystem.js?v=58';
+import { generateWorld } from '../core/worldGen.js?v=58';
+import { Cam } from '../render/camera.js?v=58';
+import { closeModals, renderDock, syncButtons, toast } from './hud.js?v=58';
+import { closeInspector } from './inspector.js?v=58';
+import { resetTutorialRuntime, resetAllTutorials, loadTutorialPrefs, triggerTutorial } from './tutorials.js?v=58';
 
 export function initSaveModal(refreshHud) {
   document.getElementById('btn-do-save').onclick = () => {
