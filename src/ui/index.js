@@ -1,36 +1,36 @@
-import { State } from '../core/state.js?v=82';
-import { SaveSys } from '../core/saveSystem.js?v=82';
-import { hasSpaceMapUnlocked, switchPlanet } from '../core/planets.js?v=82';
-import { Cam } from '../render/camera.js?v=82';
+import { State } from '../core/state.js?v=85';
+import { SaveSys } from '../core/saveSystem.js?v=85';
+import { hasSpaceMapUnlocked, switchPlanet } from '../core/planets.js?v=85';
+import { Cam } from '../render/camera.js?v=85';
 import {
   toast, closeModals, syncButtons, getCatItems,
   renderDock, setCat, setTool, closeTierPopover, selectDockIndex,
   techStatus, initChipPopovers, updateHUD as updateHudView
-} from './hud.js?v=82';
+} from './hud.js?v=85';
 import {
   closeInspector, renderInspector, renderInvRows,
   setFilter, revSorter, setRecipe, rotEnt, decEnt, initInspector
-} from './inspector.js?v=82';
+} from './inspector.js?v=85';
 import {
   switchTechTab, applyTechTransform, renderTechTree, selectTech,
   renderTechDetail, pinTech, unpinTech, validateTech, renderUpgrades, buyUpgrade,
   renderPeriodicTable, showPtSummary, initProgressionModal
-} from './progressionModal.js?v=82';
-import { initSaveModal } from './saveModal.js?v=82';
-import { renderCodex, selectCodexItem } from './codex.js?v=82';
+} from './progressionModal.js?v=85';
+import { initSaveModal } from './saveModal.js?v=85';
+import { renderCodex, selectCodexItem } from './codex.js?v=85';
 import {
   initTutorials, triggerTutorial, renderTutorialsView,
   selectTutorialInArchive, resetTutorialRuntime, resetAllTutorials
-} from './tutorials.js?v=82';
-import { initDraggableWindows } from './draggable.js?v=82';
-import { initSpaceMap, openSpaceMap, drawSpaceCanvas } from './starMap.js?v=82';
-import { initStatsModal, renderStatsModal, openStatsRoutesTab } from './statsModal.js?v=82';
-import { initStockPanel, toggleStockPanel, openStockPanel, closeStockPanel } from './stockModal.js?v=82';
-import { initSorterPicker, openSorterPicker, closeSorterPicker } from './sorterPicker.js?v=82';
-import { initZonesPanel, toggleZonesPanel, closeZonesPanel, renderZonesPanel } from './zonesModal.js?v=82';
-import { initItemTooltip } from './itemTooltip.js?v=82';
-import { SFX } from '../audio/sfx.js?v=82';
-import { Music } from '../audio/music.js?v=82';
+} from './tutorials.js?v=85';
+import { initDraggableWindows } from './draggable.js?v=85';
+import { initSpaceMap, openSpaceMap, drawSpaceCanvas } from './starMap.js?v=85';
+import { initStatsModal, renderStatsModal, openStatsRoutesTab } from './statsModal.js?v=85';
+import { initStockPanel, toggleStockPanel, openStockPanel, closeStockPanel } from './stockModal.js?v=85';
+import { initSorterPicker, openSorterPicker, closeSorterPicker } from './sorterPicker.js?v=85';
+import { initZonesPanel, toggleZonesPanel, closeZonesPanel, renderZonesPanel } from './zonesModal.js?v=85';
+import { initItemTooltip } from './itemTooltip.js?v=85';
+import { SFX } from '../audio/sfx.js?v=85';
+import { Music } from '../audio/music.js?v=85';
 
 export const UI = {
   init({ freshGame = false } = {}) {

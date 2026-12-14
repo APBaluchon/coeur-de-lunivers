@@ -1,6 +1,6 @@
-import { BIOMES } from '../data/universe.js?v=82';
-import { mulberry32 } from './math.js?v=82';
-import { State } from './state.js?v=82';
+import { BIOMES } from '../data/universe.js?v=85';
+import { mulberry32 } from './math.js?v=85';
+import { State } from './state.js?v=85';
 
 const STAR_CLASSES = {
   yellow: {
@@ -148,8 +148,8 @@ function pickRandomResources(rng, biomeId, isStartGalaxy, systemRole) {
     return base;
   }
   if (biomeId === 'arid') {
-    const res = ['oil', 'cu', 'c'];
-    res.push(rng() < 0.65 ? 'fe' : 'si');
+    const res = ['oil', 'fe', 'cu', 'c'];
+    if (rng() < 0.55) res.push('si');
     if (systemRole === 'volcanic' || (!isStartGalaxy && rng() < 0.45)) res.push('ti');
     return [...new Set(res)];
   }
@@ -159,12 +159,12 @@ function pickRandomResources(rng, biomeId, isStartGalaxy, systemRole) {
     return [...new Set(res)];
   }
   if (biomeId === 'cryo') {
-    const res = ['u', 'h2o', 'si'];
-    res.push(rng() < 0.6 ? 'cu' : 'fe');
+    const res = ['u', 'h2o', 'fe', 'si'];
+    if (rng() < 0.6) res.push('cu');
     return [...new Set(res)];
   }
   // threshold
-  return ['ti', 'u', 'si', 'oil', 'h2o'];
+  return ['ti', 'u', 'fe', 'si', 'oil', 'h2o'];
 }
 
 function makeColonizeCost(biomeId, reqTech, isExtraGalaxy) {

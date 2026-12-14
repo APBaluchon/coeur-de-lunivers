@@ -1,23 +1,24 @@
-import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=82';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=82';
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=85';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=85';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isMinerType
-} from '../data/buildings.js?v=82';
-import { RECIPES } from '../data/recipes.js?v=82';
-import { BIOMES } from '../data/universe.js?v=82';
-import { keyXY, heatIdx } from '../core/math.js?v=82';
-import { State } from '../core/state.js?v=82';
-import { getPlanetDayState } from '../core/planets.js?v=82';
-import { Sim } from '../sim/simulation.js?v=82';
-import { getSplitterPorts } from '../sim/entities.js?v=82';
-import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=82';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=82';
-import { isFootprintCoveredByPower } from '../sim/diagnostics.js?v=82';
-import { previewBlueprintAt } from '../sim/blueprints.js?v=82';
-import { computeBeltPath } from '../sim/beltPath.js?v=82';
-import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=82';
-import { Atlas } from './atlas.js?v=82';
-import { canvas, ctx, Cam } from './camera.js?v=82';
+} from '../data/buildings.js?v=85';
+import { RECIPES } from '../data/recipes.js?v=85';
+import { BIOMES } from '../data/universe.js?v=85';
+import { keyXY, heatIdx } from '../core/math.js?v=85';
+import { State } from '../core/state.js?v=85';
+import { getPlanetDayState } from '../core/planets.js?v=85';
+import { Sim } from '../sim/simulation.js?v=85';
+import { getSplitterPorts } from '../sim/entities.js?v=85';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=85';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=85';
+import { isFootprintCoveredByPower } from '../sim/diagnostics.js?v=85';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=85';
+import { computeBeltPath } from '../sim/beltPath.js?v=85';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=85';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=85';
+import { Atlas } from './atlas.js?v=85';
+import { canvas, ctx, Cam } from './camera.js?v=85';
 
 const BUILDING_PALETTE = {
   hub:       ['#363d4a', '#7cd2f5', '#1d222b'],
@@ -1501,6 +1502,17 @@ export const Render = {
       ctx.lineTo(x2, y2);
       ctx.stroke();
       this.drawBoldArrow((x1 + x2) / 2, (y1 + y2) / 2, check.dir, ts * 0.3, '#ffffff');
+      if (start.filter && ITEMS[start.filter]) {
+        const bSz = Math.max(11, ts * 0.36);
+        const mx = (x1 + x2) / 2;
+        const my = (y1 + y2) / 2;
+        ctx.fillStyle = 'rgba(14, 17, 23, 0.92)';
+        ctx.fillRect(mx - bSz * 0.68, my - bSz * 0.68, bSz * 1.36, bSz * 1.36);
+        ctx.strokeStyle = ITEMS[start.filter].hi;
+        ctx.lineWidth = 1.4;
+        ctx.strokeRect(mx - bSz * 0.68, my - bSz * 0.68, bSz * 1.36, bSz * 1.36);
+        this.drawItemShape(mx, my, bSz * 0.9, start.filter);
+      }
     } else {
       ctx.strokeStyle = 'rgba(201, 84, 84, 0.85)';
       ctx.lineWidth = 2.5;
@@ -1515,7 +1527,91 @@ export const Render = {
     const lbl = check.ok
       ? `2. Clic arrivée (${check.len} case${check.len > 1 ? 's' : ''})  ·  ${spdTxt}  |  ${costText}`
       : check.reason;
-    this.drawPreviewPill(p.x + ts / 2, p.y + ts + 5, lbl, check.ok);
+    const pillY = p.y + ts + 6;
+    this.drawPreviewPill(p.x + ts / 2, pillY, lbl, check.ok);
+
+    // Visual [Tab] Filter Strip showing ALL candidate resources from the starting point
+    const candInfo = getSourceCandidateItems(ep.fromX, ep.fromY, ep.toX, ep.toY);
+    const cands = (Array.isArray(candInfo) ? candInfo : (candInfo?.candidates || [])).map(c => c.id);
+    if (cands.length > 0) {
+      const options = [null, ...cands];
+      const maxPerRow = 6;
+      const chipH = 22;
+      const gap = 4;
+      const padX = 7;
+      ctx.save();
+      ctx.font = 'bold 11px monospace';
+
+      // Measure each chip width
+      const measured = options.map(id => {
+        const txt = id && ITEMS[id] ? ITEMS[id].sym : 'Tout';
+        const hasIcon = Boolean(id && ITEMS[id]);
+        const tw = ctx.measureText(txt).width;
+        return { id, txt, hasIcon, w: Math.ceil(tw + padX * 2 + (hasIcon ? 16 : 0)) };
+      });
+
+      // Split into rows
+      const rows = [];
+      for (let i = 0; i < measured.length; i += maxPerRow) {
+        rows.push(measured.slice(i, i + maxPerRow));
+      }
+      const rowWidths = rows.map(r => r.reduce((s, c) => s + c.w, 0) + gap * (r.length - 1));
+      const boxW = Math.max(150, ...rowWidths) + 16;
+      const headerH = 16;
+      const boxH = headerH + rows.length * chipH + (rows.length - 1) * gap + 12;
+      let bx = p.x + ts / 2 - boxW / 2;
+      let by = pillY + 24;
+      if (bx < 8) bx = 8;
+      if (bx + boxW > canvas.width - 8) bx = canvas.width - boxW - 8;
+      if (by + boxH > canvas.height - 96) by = p.y - boxH - 10;
+
+      // Panel backdrop
+      ctx.fillStyle = 'rgba(13, 16, 22, 0.94)';
+      ctx.fillRect(bx, by, boxW, boxH);
+      ctx.strokeStyle = 'rgba(142, 202, 230, 0.55)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(bx + 0.5, by + 0.5, boxW - 1, boxH - 1);
+
+      // Header label
+      ctx.fillStyle = '#9aa6b8';
+      ctx.font = 'bold 10px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('FILTRE [Tab] · Shift+Clic : tout voir', bx + 8, by + 10);
+
+      // Draw each option chip with real item icon!
+      ctx.font = 'bold 11px monospace';
+      for (let ri = 0; ri < rows.length; ri++) {
+        const row = rows[ri];
+        let cxChip = bx + 8;
+        const cyChip = by + headerH + 4 + ri * (chipH + gap);
+        for (const ch of row) {
+          const isSel = (start.filter ?? null) === ch.id;
+          const it = ch.id ? ITEMS[ch.id] : null;
+          ctx.fillStyle = isSel
+            ? (it ? 'rgba(126, 203, 242, 0.24)' : 'rgba(107, 224, 154, 0.22)')
+            : 'rgba(28, 33, 43, 0.92)';
+          ctx.fillRect(cxChip, cyChip, ch.w, chipH);
+          ctx.strokeStyle = isSel
+            ? (it ? it.hi : '#6be09a')
+            : 'rgba(92, 104, 122, 0.55)';
+          ctx.lineWidth = isSel ? 1.8 : 1;
+          ctx.strokeRect(cxChip + 0.5, cyChip + 0.5, ch.w - 1, chipH - 1);
+
+          let textX = cxChip + padX;
+          if (ch.hasIcon) {
+            this.drawItemShape(cxChip + padX + 5, cyChip + chipH / 2, 11, ch.id);
+            textX += 15;
+          }
+          ctx.fillStyle = isSel ? '#ffffff' : '#c6d0de';
+          ctx.textAlign = 'left';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(ch.txt, textX, cyChip + chipH / 2 + 0.5);
+          cxChip += ch.w + gap;
+        }
+      }
+      ctx.restore();
+    }
   },
 
   drawPointSorter(s, ts, schem, t) {
@@ -1953,56 +2049,64 @@ export const Render = {
       this.drawBelt(e, p, w, h, cx, cy, ts, schem, t);
     } else if (e.type === 'bridge') {
       const bTier = e.bridgeTier || 1;
-      const railCol = bTier === 3 ? '#d4a24c' : bTier === 2 ? '#8ecae6' : '#a8adb5';
-      const chevCol = bTier === 3 ? '#f5d796' : bTier === 2 ? '#d8f1fc' : '#ffffff';
-      const deckLift = schem ? 0 : Math.max(2, Math.round(ts * 0.11));
+      const railCol = bTier === 3 ? '#d4a24c' : bTier === 2 ? '#8ecae6' : '#63666e';
+      const chevCol = bTier === 3 ? '#f5d796' : bTier === 2 ? '#d8f1fc' : '#d8dce0';
+      const rail = Math.max(2, ts * 0.11);
+      const portalW = Math.max(3, Math.round(ts * 0.16));
 
-      // Lower East-West tunnel track
-      ctx.fillStyle = '#18191c';
-      ctx.fillRect(p.x, p.y + ts * 0.12, w, ts * 0.76);
-      ctx.fillStyle = railCol;
-      ctx.fillRect(p.x, p.y + ts * 0.12, w, Math.max(1.5, ts * 0.06));
-      ctx.fillRect(p.x, p.y + ts * 0.82, w, Math.max(1.5, ts * 0.06));
-      this.drawChevron(p.x + ts * 0.14, cy, e.lanes.ew.dir, ts * 0.16, railCol);
-      this.drawChevron(p.x + ts * 0.86, cy, e.lanes.ew.dir, ts * 0.16, railCol);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(p.x, p.y, w, h);
+      ctx.clip();
 
-      // Lower EW items pass UNDER the overpass deck!
-      if (!schem) {
-        for (const it of e.lanes.ew.items) this.drawItemOnBelt(e.x, e.y, e.lanes.ew.dir, it.pos, it.item, ts);
-      }
-
-      // Deep shadow cast by elevated NS overpass onto the lower EW tunnel
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
-      ctx.fillRect(p.x + ts * 0.18, p.y + ts * 0.06, ts * 0.72, h - ts * 0.04);
-
-      // 2.5D steel/concrete abutment pillars supporting the NS overpass
-      if (!schem && deckLift >= 2) {
-        const pilW = Math.max(3, ts * 0.14);
-        ctx.fillStyle = '#3b414d';
-        ctx.fillRect(p.x + ts * 0.14, p.y + h - deckLift - 1, pilW, deckLift + 2);
-        ctx.fillRect(p.x + ts * 0.86 - pilW, p.y + h - deckLift - 1, pilW, deckLift + 2);
-        ctx.fillStyle = '#1e222a';
-        ctx.fillRect(p.x + ts * 0.14 + pilW, p.y + h - deckLift, ts * 0.72 - pilW * 2, deckLift);
-      }
-
-      // Elevated North-South overpass deck (lifted by -deckLift!)
-      const dy = -deckLift;
-      ctx.fillStyle = '#2d313a';
-      ctx.fillRect(p.x + ts * 0.15, p.y + dy, ts * 0.7, h);
-      // Outer metallic bridge guardrails
-      ctx.fillStyle = railCol;
-      ctx.fillRect(p.x + ts * 0.15, p.y + dy, Math.max(2.2, ts * 0.09), h);
-      ctx.fillRect(p.x + ts * 0.76, p.y + dy, Math.max(2.2, ts * 0.09), h);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-      ctx.fillRect(p.x + ts * 0.15, p.y + dy, ts * 0.7, Math.max(1.5, ts * 0.05));
-      this.drawChevron(cx, p.y + ts * 0.28 + dy, e.lanes.ns.dir, ts * 0.22, chevCol);
-      this.drawChevron(cx, p.y + ts * 0.72 + dy, e.lanes.ns.dir, ts * 0.22, chevCol);
+      // 1. Lower East-West lane: dark tunnel visible only through the side portals
+      ctx.fillStyle = '#121316';
+      ctx.fillRect(p.x, p.y + rail, w, h - rail * 2);
       if (!schem) {
         ctx.save();
-        ctx.translate(0, dy);
-        for (const it of e.lanes.ns.items) this.drawItemOnBelt(e.x, e.y, e.lanes.ns.dir, it.pos, it.item, ts);
+        ctx.beginPath();
+        ctx.rect(p.x, p.y, portalW, h);
+        ctx.rect(p.x + w - portalW, p.y, portalW, h);
+        ctx.clip();
+        for (const it of e.lanes.ew.items) this.drawItemOnBelt(e.x, e.y, e.lanes.ew.dir, it.pos, it.item, ts);
         ctx.restore();
       }
+
+      // 2. Upper North-South deck: identical width & rails as a vertical belt (seamless with neighbours)
+      const deckX = p.x + portalW;
+      const deckW = w - portalW * 2;
+      ctx.fillStyle = '#1b1c1f';
+      ctx.fillRect(deckX, p.y, deckW, h);
+      ctx.fillStyle = railCol;
+      ctx.fillRect(deckX, p.y, rail, h);
+      ctx.fillRect(deckX + deckW - rail, p.y, rail, h);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.fillRect(deckX + rail, p.y, 1, h);
+      ctx.fillRect(deckX + deckW - rail - 1, p.y, 1, h);
+
+      // Soft shadow cast by the deck edges into the tunnel portals
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+      ctx.fillRect(deckX - Math.max(1.5, ts * 0.05), p.y + rail, Math.max(1.5, ts * 0.05), h - rail * 2);
+      ctx.fillRect(deckX + deckW, p.y + rail, Math.max(1.5, ts * 0.05), h - rail * 2);
+
+      // Portal frames (top & bottom lips of the EW tunnel)
+      ctx.fillStyle = railCol;
+      ctx.fillRect(p.x, p.y + rail * 0.2, portalW, Math.max(1.5, rail * 0.6));
+      ctx.fillRect(p.x + w - portalW, p.y + rail * 0.2, portalW, Math.max(1.5, rail * 0.6));
+      ctx.fillRect(p.x, p.y + h - rail * 0.8, portalW, Math.max(1.5, rail * 0.6));
+      ctx.fillRect(p.x + w - portalW, p.y + h - rail * 0.8, portalW, Math.max(1.5, rail * 0.6));
+
+      // 3. Direction chevrons: NS on the deck, small EW markers in the portals
+      this.drawChevron(cx, p.y + ts * 0.28, e.lanes.ns.dir, ts * 0.2, chevCol);
+      this.drawChevron(cx, p.y + ts * 0.72, e.lanes.ns.dir, ts * 0.2, chevCol);
+      this.drawChevron(p.x + portalW / 2, cy, e.lanes.ew.dir, Math.max(2.5, portalW * 0.42), railCol);
+      this.drawChevron(p.x + w - portalW / 2, cy, e.lanes.ew.dir, Math.max(2.5, portalW * 0.42), railCol);
+
+      // 4. NS items ride on top of the deck
+      if (!schem) {
+        for (const it of e.lanes.ns.items) this.drawItemOnBelt(e.x, e.y, e.lanes.ns.dir, it.pos, it.item, ts);
+      }
+      ctx.restore();
     } else if (isSorterType(e.type)) {
       const tier = BUILDINGS[e.type].tier || 1;
       const tierBorder = tier === 3 ? '#d4a24c' : tier === 2 ? '#8ecae6' : '#6e727a';

@@ -1,35 +1,35 @@
-import { DIR_NAME, DX, DY } from '../data/constants.js?v=82';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=82';
+import { DIR_NAME, DX, DY } from '../data/constants.js?v=85';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=85';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=82';
-import { RECIPES } from '../data/recipes.js?v=82';
-import { keyXY } from '../core/math.js?v=82';
-import { State } from '../core/state.js?v=82';
-import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=82';
-import { getBody } from '../core/universeGen.js?v=82';
+} from '../data/buildings.js?v=85';
+import { RECIPES } from '../data/recipes.js?v=85';
+import { keyXY } from '../core/math.js?v=85';
+import { State } from '../core/state.js?v=85';
+import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=85';
+import { getBody } from '../core/universeGen.js?v=85';
 import {
   CARGO_FUEL_ITEMS, BATCH_CHOICES, countBusyCargos
-} from '../sim/spaceLogistics.js?v=82';
-import { Sim } from '../sim/simulation.js?v=82';
+} from '../sim/spaceLogistics.js?v=85';
+import { Sim } from '../sim/simulation.js?v=85';
 import {
   getSplitterPorts, ensureSiloLogistics, toggleSiloItem, getSiloItemLimit, setSiloItemLimit,
   getEffectiveSiloCap, setSiloMaxCap, getDroneMinBatch, setDroneMinBatch,
   ensureOrbitalLogistics, toggleOrbitalItem, getOrbitalItemLimit, setOrbitalItemLimit
-} from '../sim/entities.js?v=82';
-import { listExtractableItems } from '../sim/inventory.js?v=82';
-import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=82';
+} from '../sim/entities.js?v=85';
+import { listExtractableItems } from '../sim/inventory.js?v=85';
+import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=85';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate, formatNum
-} from '../sim/metrics.js?v=82';
-import { getEntityDiagnostics } from '../sim/diagnostics.js?v=82';
-import { copySelectionToBlueprint } from '../sim/blueprints.js?v=82';
-import { SFX } from '../audio/sfx.js?v=82';
-import { Atlas } from '../render/atlas.js?v=82';
-import { toast, syncButtons, setCat, setTool } from './hud.js?v=82';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=82';
-import { triggerTutorial } from './tutorials.js?v=82';
-import { morphInnerHtml } from './domMorph.js?v=82';
+} from '../sim/metrics.js?v=85';
+import { getEntityDiagnostics } from '../sim/diagnostics.js?v=85';
+import { copySelectionToBlueprint } from '../sim/blueprints.js?v=85';
+import { SFX } from '../audio/sfx.js?v=85';
+import { Atlas } from '../render/atlas.js?v=85';
+import { toast, syncButtons, setCat, setTool } from './hud.js?v=85';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=85';
+import { triggerTutorial } from './tutorials.js?v=85';
+import { morphInnerHtml } from './domMorph.js?v=85';
 
 let onHudRefresh = null;
 let onOpenCodex = null;
@@ -896,10 +896,23 @@ export function renderInspector() {
     const hubKinds = Object.keys(ITEMS).filter(k => (e.inv[k] || 0) > 0).length;
     const isHome = State.activePlanetId === (getHomePlanet()?.id || 'terra');
     if (!isHome && !State.interconnectedHubs) {
-      const homeName = getHomePlanet()?.name || 'Ta planète mère';
+      const home = getHomePlanet();
+      const homeName = home?.name || 'Ta planète mère';
+      const hasRelay = Array.from(State.entities.values()).some(x => x.type === 'orbital_hub')
+        || Array.from(State.ghosts.values()).some(g => g.type === 'orbital_hub');
+      const relayCost = BUILDINGS.orbital_hub?.cost || {};
+      const missingRelay = BUILDINGS.orbital_hub?.unlocked && !hasRelay ? Sim.getMissingCost(relayCost) : [];
+      const rescueBtn = missingRelay.length
+        ? `<div style="margin-top:6px;">
+            <button type="button" class="btn ok" style="width:100%;justify-content:center;font-size:11px;" data-action="colony-relay-kit">
+              Larguer un kit Relais Orbital depuis ${homeName} (${Object.entries(relayCost).map(([k, q]) => `${q} ${ITEMS[k]?.sym || k}`).join(', ')})
+            </button>
+          </div>`
+        : '';
       html += `<div class="diag-box info">
         <div class="diag-title">Hub local — Rapatriement requis</div>
         <div class="diag-detail">Les ressources stockées ici servent à cette colonie, mais doivent être rapatriées sur <b>${homeName}</b> via un <b>Relais Orbital</b> pour valider tes jalons (jusqu'à la techno <b>7.3 Hubs Interconnectés</b>).</div>
+        ${rescueBtn}
       </div>`;
     }
     html += `<div>
@@ -1828,6 +1841,27 @@ export function initInspector(refreshHud, openCodexFn = null, openSpaceFn = null
         SFX.play('click');
         renderInspector();
       }
+      return;
+    }
+    if (action === 'colony-relay-kit') {
+      const home = getHomePlanet();
+      const curHub = Sim.getHub();
+      const homeHub = home?.entities?.get(home.hubId);
+      const relayCost = BUILDINGS.orbital_hub?.cost || {};
+      if (!home || !homeHub || !curHub || home.id === State.activePlanetId) return;
+      const missingHome = Object.entries(relayCost).filter(([k, q]) => (homeHub.inv?.[k] || 0) < q);
+      if (missingHome.length) {
+        SFX.play('error');
+        toast(`Stock insuffisant sur ${home.name} : manque ${missingHome.map(([k, q]) => `${q - (homeHub.inv?.[k] || 0)} ${ITEMS[k]?.sym || k}`).join(', ')}.`);
+        return;
+      }
+      for (const [k, q] of Object.entries(relayCost)) {
+        Sim.subInv(homeHub.inv, k, q);
+        Sim.addInv(curHub.inv, k, q);
+      }
+      SFX.play('unlock');
+      toast(`Kit Relais Orbital largué depuis ${home.name} dans ce Hub !`);
+      renderInspector();
       return;
     }
     if (action === 'upgrade-bridge') {

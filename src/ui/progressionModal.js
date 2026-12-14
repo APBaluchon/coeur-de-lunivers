@@ -1,19 +1,19 @@
-import { ITEMS } from '../data/items.js?v=82';
-import { BUILDINGS } from '../data/buildings.js?v=82';
-import { RECIPES } from '../data/recipes.js?v=82';
-import { TECH_TREE, applyTechNode } from '../data/techTree.js?v=82';
-import { getTechUnlockEntries } from '../data/techUnlockInfo.js?v=82';
-import { UPGRADE_RAILS, INFINITE_UPGRADES, getInfiniteUpgradeCost } from '../data/upgrades.js?v=82';
-import { ACHIEVEMENTS } from '../data/achievements.js?v=82';
-import { PTABLE_CELLS, isPtCellUnlocked } from '../data/periodicTable.js?v=82';
-import { State } from '../core/state.js?v=82';
-import { getGlobalHubCount, spendGlobal, getMilestoneScopeLabel } from '../core/planets.js?v=82';
-import { Sim } from '../sim/simulation.js?v=82';
-import { techStatus, renderDock, toast } from './hud.js?v=82';
-import { renderCodex } from './codex.js?v=82';
-import { renderTutorialsView, triggerTutorial } from './tutorials.js?v=82';
-import { SFX } from '../audio/sfx.js?v=82';
-import { renderItemIcon } from './itemIcon.js?v=82';
+import { ITEMS } from '../data/items.js?v=85';
+import { BUILDINGS } from '../data/buildings.js?v=85';
+import { RECIPES } from '../data/recipes.js?v=85';
+import { TECH_TREE, applyTechNode } from '../data/techTree.js?v=85';
+import { getTechUnlockEntries } from '../data/techUnlockInfo.js?v=85';
+import { UPGRADE_RAILS, INFINITE_UPGRADES, getInfiniteUpgradeCost } from '../data/upgrades.js?v=85';
+import { ACHIEVEMENTS } from '../data/achievements.js?v=85';
+import { PTABLE_CELLS, isPtCellUnlocked } from '../data/periodicTable.js?v=85';
+import { State } from '../core/state.js?v=85';
+import { getGlobalHubCount, spendGlobal, getMilestoneScopeLabel } from '../core/planets.js?v=85';
+import { Sim } from '../sim/simulation.js?v=85';
+import { techStatus, renderDock, toast } from './hud.js?v=85';
+import { renderCodex } from './codex.js?v=85';
+import { renderTutorialsView, triggerTutorial } from './tutorials.js?v=85';
+import { SFX } from '../audio/sfx.js?v=85';
+import { renderItemIcon } from './itemIcon.js?v=85';
 
 const TechCam = { x: 25, y: -115, zoom: 0.72, drag: false, lx: 0, ly: 0 };
 

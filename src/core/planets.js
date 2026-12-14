@@ -1,13 +1,13 @@
-import { WORLD_R, FIXED_DT } from '../data/constants.js?v=82';
-import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=82';
-import { mulberry32, keyXY } from './math.js?v=82';
-import { State } from './state.js?v=82';
-import { getGalaxy, getSystem, getBody, expandUniverseWithNewGalaxy } from './universeGen.js?v=82';
-import { createInitialWeather, getWeatherDef } from './weather.js?v=82';
-import { createProdStats } from '../sim/prodStats.js?v=82';
-import { createEntity } from '../sim/entities.js?v=82';
-import { spawnDrones } from '../sim/drones.js?v=82';
-import { subInv } from '../sim/inventory.js?v=82';
+import { WORLD_R, FIXED_DT } from '../data/constants.js?v=85';
+import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=85';
+import { mulberry32, keyXY } from './math.js?v=85';
+import { State } from './state.js?v=85';
+import { getGalaxy, getSystem, getBody, expandUniverseWithNewGalaxy } from './universeGen.js?v=85';
+import { createInitialWeather, getWeatherDef } from './weather.js?v=85';
+import { createProdStats } from '../sim/prodStats.js?v=85';
+import { createEntity } from '../sim/entities.js?v=85';
+import { spawnDrones } from '../sim/drones.js?v=85';
+import { subInv } from '../sim/inventory.js?v=85';
 
 export function getActivePlanet() {
   return State.planets.get(State.activePlanetId) || null;
@@ -179,7 +179,7 @@ export function createPlanetState(bodyId, baseSeed) {
   const hub = createEntity('hub', -2, -2, 0);
   hub.inv = body.startColonized
     ? {}
-    : { fe_p: 80, cu_p: 50, steel: 40, circuit: 25, gear: 30 };
+    : { fe_p: 120, cu_p: 80, steel: 60, circuit: 35, gear: 40 };
   State.hubId = hub.id;
   planet.hubId = hub.id;
   spawnDrones();

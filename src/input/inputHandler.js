@@ -1,26 +1,26 @@
-import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=82';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=82';
+import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=85';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=85';
 import {
   BUILDINGS, isBeltType, isSorterType, isMinerType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=82';
-import { keyXY } from '../core/math.js?v=82';
-import { State } from '../core/state.js?v=82';
-import { getPlanetDayState } from '../core/planets.js?v=82';
-import { Sim } from '../sim/simulation.js?v=82';
-import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=82';
-import { getGeothermalMult } from '../sim/powerGrid.js?v=82';
+} from '../data/buildings.js?v=85';
+import { keyXY } from '../core/math.js?v=85';
+import { State } from '../core/state.js?v=85';
+import { getPlanetDayState } from '../core/planets.js?v=85';
+import { Sim } from '../sim/simulation.js?v=85';
+import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=85';
+import { getGeothermalMult } from '../sim/powerGrid.js?v=85';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate
-} from '../sim/metrics.js?v=82';
+} from '../sim/metrics.js?v=85';
 import {
   getEntityDiagnostics, isFootprintCoveredByPower
-} from '../sim/diagnostics.js?v=82';
-import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=82';
-import { computeBeltPath } from '../sim/beltPath.js?v=82';
-import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=82';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=82';
-import { SFX } from '../audio/sfx.js?v=82';
-import { canvas, miniCanvas, Cam } from '../render/camera.js?v=82';
+} from '../sim/diagnostics.js?v=85';
+import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=85';
+import { computeBeltPath } from '../sim/beltPath.js?v=85';
+import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=85';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=85';
+import { SFX } from '../audio/sfx.js?v=85';
+import { canvas, miniCanvas, Cam } from '../render/camera.js?v=85';
 
 export const Input = {
   keys: new Set(),
@@ -94,6 +94,27 @@ export const Input = {
       else if (k === ' ') {
         e.preventDefault();
         UI.togglePause();
+      }
+      else if (k === 'tab') {
+        if (State.sorterStart && isSorterType(State.tool)) {
+          e.preventDefault();
+          const mw = this.mouseWorld;
+          const ep = mw
+            ? Sim.snapSorterEndpoints(State.sorterStart.tx, State.sorterStart.ty, mw.tx, mw.ty, true)
+            : { fromX: State.sorterStart.tx, fromY: State.sorterStart.ty, toX: null, toY: null };
+          const candInfo = getSourceCandidateItems(ep.fromX, ep.fromY, ep.toX, ep.toY);
+          const cands = (Array.isArray(candInfo) ? candInfo : (candInfo?.candidates || [])).map(c => c.id);
+          if (cands.length === 0) {
+            State.sorterStart.filter = null;
+            SFX.play('error');
+            UI.toast('Aucune ressource détectée au point de départ.');
+          } else {
+            const cycle = [null, ...cands];
+            const idx = cycle.indexOf(State.sorterStart.filter ?? null);
+            State.sorterStart.filter = cycle[(idx + 1) % cycle.length];
+            SFX.play('click');
+          }
+        }
       }
       else if (k === 'r') {
         if (State.tool === 'blueprint') State.blueprintRot = (State.blueprintRot + 1) % 4;
@@ -211,7 +232,7 @@ export const Input = {
         : null;
       const ent = overCanvas ? Sim.getAt(w.tx, w.ty) : null;
       const ore = overCanvas ? State.ores.get(keyXY(w.tx, w.ty)) : null;
-      if (!overCanvas || State.zonePaintMode) {
+      if (!overCanvas || State.zonePaintMode || State.sorterStart) {
         tip.style.display = 'none';
       } else if (!this.middleDown && !this.rightDown && ghost) {
         const def = BUILDINGS[ghost.type];
@@ -792,7 +813,7 @@ export const Input = {
     if (!State.sorterStart) {
       const src = Sim.getSorterEndpointAt(tx, ty, true);
       if (Sim.isSorterEndpoint(src)) {
-        State.sorterStart = { tx, ty };
+        State.sorterStart = { tx, ty, filter: null };
         this.sorterJustStarted = true;
       } else {
         UI.toast('Cliquez d\'abord sur un bâtiment ou un tapis (départ).');
@@ -839,13 +860,9 @@ export const Input = {
       });
       return;
     }
-    const candInfo = getSourceCandidateItems(ep.fromX, ep.fromY, ep.toX, ep.toY);
-    const cands = Array.isArray(candInfo) ? candInfo : (candInfo?.candidates || []);
-    const recs = cands.filter(c => c.recommended);
-    const autoFilter = cands.length === 1
-      ? cands[0].id
-      : (recs.length === 1 ? recs[0].id : null);
-    const placed = Sim.placeSorterGhost(State.tool, ep.fromX, ep.fromY, ep.toX, ep.toY, autoFilter);
+    // Default: NO filter unless the player cycled one with [Tab] (or opened Shift picker)
+    const chosenFilter = start.filter || null;
+    const placed = Sim.placeSorterGhost(State.tool, ep.fromX, ep.fromY, ep.toX, ep.toY, chosenFilter);
     if (placed) {
       SFX.play('place');
       UI.triggerTutorial('tut_drones');

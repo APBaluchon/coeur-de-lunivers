@@ -1,11 +1,11 @@
-import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=82';
-import { isLiquidResource } from '../data/items.js?v=82';
+import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=85';
+import { isLiquidResource } from '../data/items.js?v=85';
 import {
   BUILDINGS, getFamily,
   isBeltType, isSorterType, isMinerType, isPumpType, isFurnaceType, isAssemblerType, isChemPlantType
-} from '../data/buildings.js?v=82';
-import { keyXY } from '../core/math.js?v=82';
-import { State } from '../core/state.js?v=82';
+} from '../data/buildings.js?v=85';
+import { keyXY } from '../core/math.js?v=85';
+import { State } from '../core/state.js?v=85';
 
 let onEntityRemovedHandler = null;
 
