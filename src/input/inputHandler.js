@@ -1,26 +1,26 @@
-import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=66';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=66';
+import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=82';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=82';
 import {
   BUILDINGS, isBeltType, isSorterType, isMinerType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=66';
-import { keyXY } from '../core/math.js?v=66';
-import { State } from '../core/state.js?v=66';
-import { getPlanetDayState } from '../core/planets.js?v=66';
-import { Sim } from '../sim/simulation.js?v=66';
-import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=66';
-import { getGeothermalMult } from '../sim/powerGrid.js?v=66';
+} from '../data/buildings.js?v=82';
+import { keyXY } from '../core/math.js?v=82';
+import { State } from '../core/state.js?v=82';
+import { getPlanetDayState } from '../core/planets.js?v=82';
+import { Sim } from '../sim/simulation.js?v=82';
+import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=82';
+import { getGeothermalMult } from '../sim/powerGrid.js?v=82';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate
-} from '../sim/metrics.js?v=66';
+} from '../sim/metrics.js?v=82';
 import {
   getEntityDiagnostics, isFootprintCoveredByPower
-} from '../sim/diagnostics.js?v=66';
-import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=66';
-import { computeBeltPath } from '../sim/beltPath.js?v=66';
-import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=66';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=66';
-import { SFX } from '../audio/sfx.js?v=66';
-import { canvas, miniCanvas, Cam } from '../render/camera.js?v=66';
+} from '../sim/diagnostics.js?v=82';
+import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=82';
+import { computeBeltPath } from '../sim/beltPath.js?v=82';
+import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=82';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=82';
+import { SFX } from '../audio/sfx.js?v=82';
+import { canvas, miniCanvas, Cam } from '../render/camera.js?v=82';
 
 export const Input = {
   keys: new Set(),

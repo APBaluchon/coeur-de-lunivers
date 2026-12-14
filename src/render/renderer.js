@@ -1,23 +1,23 @@
-import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=66';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=66';
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=82';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=82';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isMinerType
-} from '../data/buildings.js?v=66';
-import { RECIPES } from '../data/recipes.js?v=66';
-import { BIOMES } from '../data/universe.js?v=66';
-import { keyXY, heatIdx } from '../core/math.js?v=66';
-import { State } from '../core/state.js?v=66';
-import { getPlanetDayState } from '../core/planets.js?v=66';
-import { Sim } from '../sim/simulation.js?v=66';
-import { getSplitterPorts } from '../sim/entities.js?v=66';
-import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=66';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=66';
-import { isFootprintCoveredByPower } from '../sim/diagnostics.js?v=66';
-import { previewBlueprintAt } from '../sim/blueprints.js?v=66';
-import { computeBeltPath } from '../sim/beltPath.js?v=66';
-import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=66';
-import { Atlas } from './atlas.js?v=66';
-import { canvas, ctx, Cam } from './camera.js?v=66';
+} from '../data/buildings.js?v=82';
+import { RECIPES } from '../data/recipes.js?v=82';
+import { BIOMES } from '../data/universe.js?v=82';
+import { keyXY, heatIdx } from '../core/math.js?v=82';
+import { State } from '../core/state.js?v=82';
+import { getPlanetDayState } from '../core/planets.js?v=82';
+import { Sim } from '../sim/simulation.js?v=82';
+import { getSplitterPorts } from '../sim/entities.js?v=82';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=82';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=82';
+import { isFootprintCoveredByPower } from '../sim/diagnostics.js?v=82';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=82';
+import { computeBeltPath } from '../sim/beltPath.js?v=82';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=82';
+import { Atlas } from './atlas.js?v=82';
+import { canvas, ctx, Cam } from './camera.js?v=82';
 
 const BUILDING_PALETTE = {
   hub:       ['#363d4a', '#7cd2f5', '#1d222b'],
@@ -38,6 +38,28 @@ const BUILDING_PALETTE = {
   dyson_receiver: ['#3d3221', '#f5c96b', '#241c13'],
   silo:           ['#3e444f', '#181b21', '#242933'],
   orbital_hub: ['#2d3448', '#8c7ae6', '#191f2e']
+};
+
+// 2.5D oblique architectural height (in tiles) & front facade styling per building family
+const BUILDING_25D = {
+  hub:            { h: 0.48, wall: '#232934', trim: '#151922', style: 'hub' },
+  miner:          { h: 0.26, wall: '#282d37', trim: '#171a20', style: 'vent' },
+  pump:           { h: 0.25, wall: '#1d2d3b', trim: '#111c26', style: 'pump' },
+  furnace:        { h: 0.32, wall: '#2e2526', trim: '#1b1416', style: 'furnace' },
+  assembler:      { h: 0.34, wall: '#252e34', trim: '#151b20', style: 'assembler' },
+  chemplant:      { h: 0.36, wall: '#1a2c2b', trim: '#0f1b1a', style: 'chem' },
+  pylon:          { h: 0.32, wall: '#222731', trim: '#14171d', style: 'pylon' },
+  wind:           { h: 0.30, wall: '#24323f', trim: '#141d26', style: 'vent' },
+  coalgen:        { h: 0.38, wall: '#2a272b', trim: '#17151a', style: 'coal' },
+  solar:          { h: 0.11, wall: '#1b2636', trim: '#101722', style: 'flat' },
+  accumulator:    { h: 0.26, wall: '#1a2828', trim: '#0f1818', style: 'accumulator' },
+  geothermal:     { h: 0.38, wall: '#331d19', trim: '#1d100e', style: 'geo' },
+  nuclear:        { h: 0.44, wall: '#162924', trim: '#0c1815', style: 'nuclear' },
+  splitter:       { h: 0.14, wall: '#1e242e', trim: '#12161d', style: 'flat' },
+  radiator:       { h: 0.22, wall: '#282e37', trim: '#171b21', style: 'vent' },
+  dyson_receiver: { h: 0.42, wall: '#292115', trim: '#17120a', style: 'dyson' },
+  silo:           { h: 0.34, wall: '#282d36', trim: '#171a20', style: 'silo' },
+  orbital_hub:    { h: 0.44, wall: '#1e2436', trim: '#111522', style: 'orbital' }
 };
 
 const FLUID_ITEMS = new Set(['h2o', 'oil', 'h2cell', 'fuel', 'cryo', 'lube']);
@@ -499,9 +521,33 @@ export const Render = {
         ctx.fillRect(p.x, p.y, ts, ts);
       }
     }
-    // 3c. All other buildings & structures
+    // 3b5. Sort buildings back-to-front by bottom Y edge for crisp 2.5D oblique overlap
+    visibleBuildings.sort((a, b) => (a.y + a.size) - (b.y + b.size) || (a.x - b.x));
+
+    // 3b6. Dynamic sun-angle 2.5D ground shadows (drawn below roofs, above ground/belts)
+    if (!schem) {
+      const sunAngle = (dsFrame.phase - 0.5) * Math.PI; // -pi/2 sunrise -> 0 noon -> +pi/2 sunset
+      const dayLit = Math.max(0, 1 - dsFrame.nightDarkness);
+      const sxMul = Math.sin(sunAngle) * 1.15 * dayLit + 0.32 * (1 - dayLit);
+      const syMul = (0.48 + 0.22 * (1 - Math.abs(Math.sin(sunAngle)))) * dayLit + 0.38 * (1 - dayLit);
+      const shAlpha = 0.22 + 0.16 * dayLit;
+      const sunVec = { sxMul, syMul, alpha: shAlpha };
+      for (const e of visibleBuildings) {
+        if (e.type === 'bridge' || isSorterType(e.type)) continue;
+        this.drawBuildingShadow25D(e, ts, sunVec);
+      }
+    }
+
+    // 3c. All other buildings & structures (Y-sorted in 2.5D)
     for (const e of visibleBuildings) {
-      this.drawEntity(e, ts, schem, t);
+      this.drawEntity(e, ts, schem, t, dsFrame.nightDarkness);
+    }
+
+    // 3d. Ambient rising smoke & steam plumes on active industrial facilities
+    if (!schem) {
+      for (const e of visibleBuildings) {
+        this.drawAmbientPlumes25D(e, ts, t);
+      }
     }
 
     // 3b. Point-to-Point Sorters (drawn cleanly on top of buildings & belts)
@@ -514,11 +560,28 @@ export const Render = {
       this.drawPointSorter(s, ts, schem, t);
     }
 
-    // 4. Pylon Cables with subtle energy glow & animated pulse dots
+    // 4. Elevated 2.5D Pylon Cables (catenary sag between mast tips + pulse along Bézier curve!)
+    const getCableLift = (wx, wy) => {
+      if (schem) return 0;
+      const ent = Sim.getAt(Math.floor(wx), Math.floor(wy));
+      if (!ent) return ts * 0.35;
+      const fam = getFamily(ent.type);
+      if (fam === 'pylon') return ts * 0.94;
+      if (fam === 'hub') return ts * 0.80;
+      const sp = BUILDING_25D[fam];
+      return ts * ((sp ? sp.h : 0.28) + 0.12);
+    };
     for (let li = 0; li < State.pylonLinks.length; li++) {
       const link = State.pylonLinks[li];
       const p1 = Cam.w2s(link.ax, link.ay);
       const p2 = Cam.w2s(link.bx, link.by);
+      p1.y -= getCableLift(link.ax, link.ay);
+      p2.y -= getCableLift(link.bx, link.by);
+      const span = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      const sag = schem ? 0 : Math.min(ts * 0.65, span * 0.09);
+      const ctrlX = (p1.x + p2.x) * 0.5;
+      const ctrlY = (p1.y + p2.y) * 0.5 + sag;
+
       ctx.save();
       if (link.powered) {
         // Soft luminous outer aura
@@ -528,7 +591,7 @@ export const Render = {
         ctx.lineWidth = State.elecOverlay ? 5.5 : 4;
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, p2.x, p2.y);
         ctx.stroke();
 
         // Crisp inner power wire
@@ -538,14 +601,15 @@ export const Render = {
         ctx.lineWidth = State.elecOverlay ? 2 : (State.neonGrid ? 1.6 : 1.35);
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, p2.x, p2.y);
         ctx.stroke();
 
-        // Animated energy pulse gliding along live wire
+        // Animated energy pulse gliding along live catenary Bézier wire
         if (!schem) {
           const u = (t * 0.55 + li * 0.31) % 1;
-          const px = p1.x + (p2.x - p1.x) * u;
-          const py = p1.y + (p2.y - p1.y) * u;
+          const inv = 1 - u;
+          const px = inv * inv * p1.x + 2 * inv * u * ctrlX + u * u * p2.x;
+          const py = inv * inv * p1.y + 2 * inv * u * ctrlY + u * u * p2.y;
           ctx.fillStyle = State.neonGrid ? '#dcf7ff' : '#fff0b8';
           ctx.beginPath();
           ctx.arc(px, py, Math.max(1.5, ts * 0.055), 0, Math.PI * 2);
@@ -557,7 +621,7 @@ export const Render = {
         ctx.setLineDash([4, 4]);
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
-        ctx.lineTo(p2.x, p2.y);
+        ctx.quadraticCurveTo(ctrlX, ctrlY, p2.x, p2.y);
         ctx.stroke();
       }
       ctx.restore();
@@ -1455,98 +1519,177 @@ export const Render = {
   },
 
   drawPointSorter(s, ts, schem, t) {
-    const p1 = Cam.w2s(s.fromX + 0.5, s.fromY + 0.5);
-    const p2 = Cam.w2s(s.toX + 0.5, s.toY + 0.5);
-    const mx = (p1.x + p2.x) / 2;
-    const my = (p1.y + p2.y) / 2;
+    const p1Raw = Cam.w2s(s.fromX + 0.5, s.fromY + 0.5);
+    const p2Raw = Cam.w2s(s.toX + 0.5, s.toY + 0.5);
     const tier = BUILDINGS[s.type]?.tier || 1;
     const selected = State.selectedSorterId === s.id;
-    const tierCol = tier === 3 ? '#d4a24c' : tier === 2 ? '#8ecae6' : '#9aa0aa';
-    const armW = Math.max(5, ts * 0.34);
+    const tierCol = tier === 3 ? '#e6b355' : tier === 2 ? '#7ecbf2' : '#9aa3b2';
     const isHoriz = s.fromY === s.toY;
+
+    // Anchor endpoints flush to the OUTER WALL of buildings (never protruding onto the roof!)
+    const srcEnt = Sim.getAt(s.fromX, s.fromY);
+    const dstEnt = Sim.getAt(s.toX, s.toY);
+    const isMachine = ent => Boolean(ent && !isBeltType(ent.type) && ent.type !== 'bridge' && ent.type !== 'splitter');
+    const srcIsBld = isMachine(srcEnt);
+    const dstIsBld = isMachine(dstEnt);
+
+    const rawDist = Math.hypot(p2Raw.x - p1Raw.x, p2Raw.y - p1Raw.y) || 1;
+    const ux = (p2Raw.x - p1Raw.x) / rawDist;
+    const uy = (p2Raw.y - p1Raw.y) / rawDist;
+    // Anchor endpoints flush to the building's true outer contour (even for legacy interior-placed sorters!)
+    const getBldElev = ent => {
+      if (schem || !ent) return 0;
+      const sp = BUILDING_25D[getFamily(ent.type)];
+      return sp ? Math.max(0, Math.round(sp.h * ts)) : 0;
+    };
+    const p1 = { x: p1Raw.x, y: p1Raw.y };
+    const p2 = { x: p2Raw.x, y: p2Raw.y };
+    if (srcIsBld) {
+      if (ux > 0.5) p1.x = Cam.w2s(srcEnt.x + srcEnt.size, 0).x;
+      else if (ux < -0.5) p1.x = Cam.w2s(srcEnt.x, 0).x;
+      else if (uy > 0.5) p1.y = Cam.w2s(0, srcEnt.y + srcEnt.size).y;
+      else if (uy < -0.5) p1.y = Cam.w2s(0, srcEnt.y).y - getBldElev(srcEnt);
+    }
+    if (dstIsBld) {
+      if (ux > 0.5) p2.x = Cam.w2s(dstEnt.x, 0).x;
+      else if (ux < -0.5) p2.x = Cam.w2s(dstEnt.x + dstEnt.size, 0).x;
+      else if (uy > 0.5) p2.y = Cam.w2s(0, dstEnt.y).y - getBldElev(dstEnt);
+      else if (uy < -0.5) p2.y = Cam.w2s(0, dstEnt.y + dstEnt.size).y;
+    }
+    if (!isHoriz && !schem) {
+      if (srcIsBld && uy < 0) p1.y = Math.max(p2.y + 2, p1.y);
+      if (dstIsBld && uy > 0) p2.y = Math.max(p1.y + 2, p2.y);
+    }
+
+    const mx = (p1.x + p2.x) / 2;
+    const my = (p1.y + p2.y) / 2;
     const left = Math.min(p1.x, p2.x);
     const top = Math.min(p1.y, p2.y);
-    const spanLen = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+    const spanLen = Math.max(4, Math.hypot(p2.x - p1.x, p2.y - p1.y));
+    const chuteW = Math.max(5, ts * 0.30);
 
-    // Drop shadow
     ctx.save();
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
-    if (isHoriz) {
-      ctx.fillRect(left - armW * 0.35 + 1.5, top - armW / 2 + 2, spanLen + armW * 0.7, armW);
-    } else {
-      ctx.fillRect(left - armW / 2 + 1.5, top - armW * 0.35 + 2, armW, spanLen + armW * 0.7);
+
+    if (schem) {
+      ctx.strokeStyle = selected ? '#ffffff' : tierCol;
+      ctx.lineWidth = Math.max(2, ts * 0.14);
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+      this.drawChevron(mx, my, s.dir, Math.max(4, ts * 0.22), tierCol);
+      ctx.restore();
+      return;
     }
 
-    // Main metallic arm housing
-    ctx.fillStyle = '#202228';
-    ctx.strokeStyle = selected ? '#ffffff' : tierCol;
-    ctx.lineWidth = selected ? 2.2 : 1.5;
+    // 1. Subtle ground contact shadow beneath the side chute
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
     if (isHoriz) {
-      ctx.fillRect(left - armW * 0.35, top - armW / 2, spanLen + armW * 0.7, armW);
-      ctx.strokeRect(left - armW * 0.35 + 0.5, top - armW / 2 + 0.5, spanLen + armW * 0.7 - 1, armW - 1);
+      ctx.fillRect(left, top - chuteW / 2 + 2, spanLen, chuteW);
     } else {
-      ctx.fillRect(left - armW / 2, top - armW * 0.35, armW, spanLen + armW * 0.7);
-      ctx.strokeRect(left - armW / 2 + 0.5, top - armW * 0.35 + 0.5, armW - 1, spanLen + armW * 0.7 - 1);
+      ctx.fillRect(left - chuteW / 2 + 1.5, top, chuteW, spanLen);
     }
 
-    if (!schem) {
-      // Start & end socket plugs
-      const plugR = Math.max(2.5, armW * 0.24);
-      ctx.fillStyle = '#5c606a';
+    // 2. Slim industrial transfer chute / side-conduit body
+    ctx.fillStyle = '#1b1f27';
+    if (isHoriz) {
+      ctx.fillRect(left, top - chuteW / 2, spanLen, chuteW);
+      // Thin metallic side rails along top & bottom edges
+      const railH = Math.max(1.5, chuteW * 0.18);
+      ctx.fillStyle = selected ? '#ffffff' : tierCol;
+      ctx.fillRect(left, top - chuteW / 2, spanLen, railH);
+      ctx.fillRect(left, top + chuteW / 2 - railH, spanLen, railH);
+      // Subtle 2.5D underside thickness lip
+      ctx.fillStyle = '#101319';
+      ctx.fillRect(left, top + chuteW / 2, spanLen, Math.max(1.5, ts * 0.055));
+    } else {
+      ctx.fillRect(left - chuteW / 2, top, chuteW, spanLen);
+      // Thin metallic side rails along left & right edges
+      const railW = Math.max(1.5, chuteW * 0.18);
+      ctx.fillStyle = selected ? '#ffffff' : tierCol;
+      ctx.fillRect(left - chuteW / 2, top, railW, spanLen);
+      ctx.fillRect(left + chuteW / 2 - railW, top, railW, spanLen);
+    }
+
+    // 3. Wall-mounted docking port collars flush against building sides
+    const drawWallPort = (pt, isOutput) => {
+      const collarL = Math.max(3, ts * 0.11);
+      const collarW = chuteW + Math.max(3, ts * 0.12);
+      ctx.fillStyle = '#38404f';
+      ctx.strokeStyle = selected ? '#ffffff' : '#14171f';
+      ctx.lineWidth = 1;
+      if (isHoriz) {
+        ctx.fillRect(pt.x - collarL / 2, pt.y - collarW / 2, collarL, collarW);
+        ctx.strokeRect(pt.x - collarL / 2 + 0.5, pt.y - collarW / 2 + 0.5, collarL - 1, collarW - 1);
+        // Clear industrial port LED: Green = Input (Entrée), Bright Orange = Output (Sortie)
+        ctx.fillStyle = isOutput ? '#f59e42' : '#6be09a';
+        ctx.fillRect(pt.x - collarL * 0.25, pt.y - collarW * 0.34, collarL * 0.5, collarW * 0.68);
+      } else {
+        ctx.fillRect(pt.x - collarW / 2, pt.y - collarL / 2, collarW, collarL);
+        ctx.strokeRect(pt.x - collarW / 2 + 0.5, pt.y - collarL / 2 + 0.5, collarW - 1, collarL - 1);
+        ctx.fillStyle = isOutput ? '#f59e42' : '#6be09a';
+        ctx.fillRect(pt.x - collarW * 0.34, pt.y - collarL * 0.25, collarW * 0.68, collarL * 0.5);
+      }
+    };
+    if (srcIsBld) drawWallPort(p1, true);
+    if (dstIsBld) drawWallPort(p2, false);
+
+    // Belt-side compact nozzle cap if endpoint is a belt/splitter
+    const drawBeltCap = (pt, col) => {
+      const capR = Math.max(2.2, chuteW * 0.24);
+      ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.arc(p1.x, p1.y, plugR, 0, Math.PI * 2);
+      ctx.arc(pt.x, pt.y, capR, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = tierCol;
-      ctx.beginPath();
-      ctx.arc(p2.x, p2.y, plugR, 0, Math.PI * 2);
-      ctx.fill();
+    };
+    if (!srcIsBld) drawBeltCap(p1, '#687182');
+    if (!dstIsBld) drawBeltCap(p2, tierCol);
 
-      // Animated chevrons along the arm pointing from -> to
-      const chevCount = Math.max(1, s.len);
-      const phase = s.active ? ((t * (1.5 + tier * 0.7)) % 1) : 0.5;
-      const chevCol = s.filter ? ITEMS[s.filter].hi : (tier === 3 ? '#f5d796' : tier === 2 ? '#c5ecff' : '#ffffff');
-      for (let k = 0; k < chevCount; k++) {
-        const u = ((k + phase) / chevCount) * 0.74 + 0.13;
-        const cx = p1.x + (p2.x - p1.x) * u;
-        const cy = p1.y + (p2.y - p1.y) * u;
-        this.drawChevron(cx, cy, s.dir, Math.max(4, armW * 0.42), chevCol);
-      }
+    // 4. Animated directional chevrons gliding inside the chute
+    const chevCount = Math.max(1, Math.round(spanLen / (ts * 0.72)));
+    const phase = s.active ? ((t * (1.6 + tier * 0.7)) % 1) : 0.5;
+    const chevCol = s.filter && ITEMS[s.filter] ? ITEMS[s.filter].hi : (tier === 3 ? '#f5d796' : tier === 2 ? '#c5ecff' : '#e6ebf2');
+    for (let k = 0; k < chevCount; k++) {
+      const u = ((k + phase) / chevCount) * 0.72 + 0.14;
+      const cx = p1.x + (p2.x - p1.x) * u;
+      const cy = p1.y + (p2.y - p1.y) * u;
+      this.drawChevron(cx, cy, s.dir, Math.max(3.5, chuteW * 0.40), chevCol);
+    }
 
-      // Gliding transferred item along the arm with mini gripper carriage
-      if (s.animT > 0 && s.animItem && ITEMS[s.animItem]) {
-        const prog = 1 - s.animT;
-        const ix = p1.x + (p2.x - p1.x) * prog;
-        const iy = p1.y + (p2.y - p1.y) * prog;
-        const sz = Math.max(5, ts * 0.32);
-        this.drawItemShape(ix, iy, sz, s.animItem);
-      }
+    // 5. Smoothly gliding transferred item along the side chute (p1 -> p2)
+    if (s.animT > 0 && s.animItem && ITEMS[s.animItem]) {
+      const prog = 1 - s.animT;
+      const ix = p1.x + (p2.x - p1.x) * prog;
+      const iy = p1.y + (p2.y - p1.y) * prog;
+      const sz = Math.max(5, ts * 0.28);
+      this.drawItemShape(ix, iy, sz, s.animItem);
+    }
 
-      // Filter badge in Alt mode
-      if (State.altMode && s.filter && ITEMS[s.filter]) {
-        const bSz = Math.max(7, ts * 0.28);
-        ctx.fillStyle = ITEMS[s.filter].color;
-        ctx.fillRect(mx - bSz / 2, my - bSz / 2, bSz, bSz);
-        ctx.strokeStyle = '#141416';
-        ctx.lineWidth = 1;
-        ctx.strokeRect(mx - bSz / 2, my - bSz / 2, bSz, bSz);
-      }
+    // Filter badge in Alt mode
+    if (State.altMode && s.filter && ITEMS[s.filter]) {
+      const bSz = Math.max(6.5, ts * 0.24);
+      ctx.fillStyle = ITEMS[s.filter].color;
+      ctx.fillRect(mx - bSz / 2, my - bSz / 2, bSz, bSz);
+      ctx.strokeStyle = '#141416';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(mx - bSz / 2, my - bSz / 2, bSz, bSz);
     }
 
     // Paused badge or blinking ⚡ if unpowered
     if (s.paused) {
       ctx.fillStyle = 'rgba(18, 20, 24, 0.88)';
-      ctx.beginPath(); ctx.arc(mx, my, Math.max(7, ts * 0.28), 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx, my, Math.max(7, ts * 0.26), 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#d4a24c';
       ctx.lineWidth = 1.4;
       ctx.stroke();
       ctx.fillStyle = '#f5d796';
-      ctx.font = `bold ${Math.max(9, Math.floor(ts * 0.32))}px sans-serif`;
+      ctx.font = `bold ${Math.max(9, Math.floor(ts * 0.30))}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('⏸', mx, my);
     } else if (!s.powered && Math.floor(t * 3) % 2 === 0) {
       ctx.fillStyle = '#d4a24c';
-      ctx.font = `bold ${Math.max(11, Math.floor(ts * 0.46))}px sans-serif`;
+      ctx.font = `bold ${Math.max(11, Math.floor(ts * 0.44))}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('⚡', mx, my);
@@ -1554,10 +1697,10 @@ export const Render = {
 
     if (s.deconReq) {
       const pulse = 0.5 + 0.5 * Math.sin(t * 7 + s.id);
-      const rx = isHoriz ? left - armW * 0.35 : left - armW / 2;
-      const ry = isHoriz ? top - armW / 2 : top - armW * 0.35;
-      const rw = isHoriz ? spanLen + armW * 0.7 : armW;
-      const rh = isHoriz ? armW : spanLen + armW * 0.7;
+      const rx = isHoriz ? left : left - chuteW / 2;
+      const ry = isHoriz ? top - chuteW / 2 : top;
+      const rw = isHoriz ? spanLen : chuteW;
+      const rh = isHoriz ? chuteW : spanLen;
       ctx.save();
       ctx.fillStyle = `rgba(224, 72, 72, ${0.38 + 0.2 * pulse})`;
       ctx.fillRect(rx, ry, rw, rh);
@@ -1634,6 +1777,14 @@ export const Render = {
     const turnFrom = this.getIncomingBeltDir(e);
 
     if (turnFrom === -1) {
+      // Subtle 2.5D ground thickness edge under horizontal belts
+      if (e.dir % 2 === 1 && ts >= 14) {
+        const lipH = Math.max(2, Math.round(ts * 0.08));
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.fillRect(p.x, p.y + h - 0.5, w, lipH + 1);
+        ctx.fillStyle = '#2b2e36';
+        ctx.fillRect(p.x, p.y + h - 1, w, lipH);
+      }
       // Straight belt (clipped to tile so end chevrons never overhang)
       ctx.save();
       ctx.beginPath();
@@ -1689,6 +1840,26 @@ export const Render = {
       const ccw = da < 0;
       const trackR = ts * 0.5;
       const trackW = Math.max(2, ts - rail * 2);
+
+      // Matching 2.5D curved underside thickness lip (only when outer curve faces south over ground!)
+      if (ts >= 14 && pivotY < cy) {
+        const lipH = Math.max(2, Math.round(ts * 0.08));
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(p.x, p.y, w, h + lipH + 1);
+        ctx.clip();
+        ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+        ctx.lineWidth = rail + 1;
+        ctx.beginPath();
+        ctx.arc(pivotX, pivotY + lipH + 0.5, ts - rail / 2, a0, a0 + da, ccw);
+        ctx.stroke();
+        ctx.strokeStyle = '#2b2e36';
+        ctx.lineWidth = rail;
+        ctx.beginPath();
+        ctx.arc(pivotX, pivotY + lipH - 0.5, ts - rail / 2, a0, a0 + da, ccw);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       ctx.save();
       ctx.beginPath();
@@ -1771,7 +1942,7 @@ export const Render = {
     }
   },
 
-  drawEntity(e, ts, schem, t) {
+  drawEntity(e, ts, schem, t, nightDarkness = 0) {
     const p = Cam.w2s(e.x, e.y);
     const w = e.size * ts;
     const h = e.size * ts;
@@ -1784,22 +1955,53 @@ export const Render = {
       const bTier = e.bridgeTier || 1;
       const railCol = bTier === 3 ? '#d4a24c' : bTier === 2 ? '#8ecae6' : '#a8adb5';
       const chevCol = bTier === 3 ? '#f5d796' : bTier === 2 ? '#d8f1fc' : '#ffffff';
+      const deckLift = schem ? 0 : Math.max(2, Math.round(ts * 0.11));
+
+      // Lower East-West tunnel track
       ctx.fillStyle = '#18191c';
       ctx.fillRect(p.x, p.y + ts * 0.12, w, ts * 0.76);
-      this.drawChevron(p.x + ts * 0.18, cy, e.lanes.ew.dir, ts * 0.18, railCol);
-      this.drawChevron(p.x + ts * 0.82, cy, e.lanes.ew.dir, ts * 0.18, railCol);
-      ctx.fillStyle = 'rgba(0,0,0,0.55)';
-      ctx.fillRect(p.x + ts * 0.22, p.y, ts * 0.64, h);
-      ctx.fillStyle = '#2b2d33';
-      ctx.fillRect(p.x + ts * 0.15, p.y, ts * 0.7, h);
       ctx.fillStyle = railCol;
-      ctx.fillRect(p.x + ts * 0.15, p.y, Math.max(2, ts * 0.08), h);
-      ctx.fillRect(p.x + ts * 0.77, p.y, Math.max(2, ts * 0.08), h);
-      this.drawChevron(cx, p.y + ts * 0.28, e.lanes.ns.dir, ts * 0.22, chevCol);
-      this.drawChevron(cx, p.y + ts * 0.72, e.lanes.ns.dir, ts * 0.22, chevCol);
+      ctx.fillRect(p.x, p.y + ts * 0.12, w, Math.max(1.5, ts * 0.06));
+      ctx.fillRect(p.x, p.y + ts * 0.82, w, Math.max(1.5, ts * 0.06));
+      this.drawChevron(p.x + ts * 0.14, cy, e.lanes.ew.dir, ts * 0.16, railCol);
+      this.drawChevron(p.x + ts * 0.86, cy, e.lanes.ew.dir, ts * 0.16, railCol);
+
+      // Lower EW items pass UNDER the overpass deck!
       if (!schem) {
         for (const it of e.lanes.ew.items) this.drawItemOnBelt(e.x, e.y, e.lanes.ew.dir, it.pos, it.item, ts);
+      }
+
+      // Deep shadow cast by elevated NS overpass onto the lower EW tunnel
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.58)';
+      ctx.fillRect(p.x + ts * 0.18, p.y + ts * 0.06, ts * 0.72, h - ts * 0.04);
+
+      // 2.5D steel/concrete abutment pillars supporting the NS overpass
+      if (!schem && deckLift >= 2) {
+        const pilW = Math.max(3, ts * 0.14);
+        ctx.fillStyle = '#3b414d';
+        ctx.fillRect(p.x + ts * 0.14, p.y + h - deckLift - 1, pilW, deckLift + 2);
+        ctx.fillRect(p.x + ts * 0.86 - pilW, p.y + h - deckLift - 1, pilW, deckLift + 2);
+        ctx.fillStyle = '#1e222a';
+        ctx.fillRect(p.x + ts * 0.14 + pilW, p.y + h - deckLift, ts * 0.72 - pilW * 2, deckLift);
+      }
+
+      // Elevated North-South overpass deck (lifted by -deckLift!)
+      const dy = -deckLift;
+      ctx.fillStyle = '#2d313a';
+      ctx.fillRect(p.x + ts * 0.15, p.y + dy, ts * 0.7, h);
+      // Outer metallic bridge guardrails
+      ctx.fillStyle = railCol;
+      ctx.fillRect(p.x + ts * 0.15, p.y + dy, Math.max(2.2, ts * 0.09), h);
+      ctx.fillRect(p.x + ts * 0.76, p.y + dy, Math.max(2.2, ts * 0.09), h);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.fillRect(p.x + ts * 0.15, p.y + dy, ts * 0.7, Math.max(1.5, ts * 0.05));
+      this.drawChevron(cx, p.y + ts * 0.28 + dy, e.lanes.ns.dir, ts * 0.22, chevCol);
+      this.drawChevron(cx, p.y + ts * 0.72 + dy, e.lanes.ns.dir, ts * 0.22, chevCol);
+      if (!schem) {
+        ctx.save();
+        ctx.translate(0, dy);
         for (const it of e.lanes.ns.items) this.drawItemOnBelt(e.x, e.y, e.lanes.ns.dir, it.pos, it.item, ts);
+        ctx.restore();
       }
     } else if (isSorterType(e.type)) {
       const tier = BUILDINGS[e.type].tier || 1;
@@ -1872,18 +2074,31 @@ export const Render = {
       const fam = getFamily(e.type);
       const tier = BUILDINGS[e.type].tier || 0;
       const [body, outl, inner] = BUILDING_PALETTE[fam] || ['#3a404c', '#181b21', '#222730'];
+      const spec25 = BUILDING_25D[fam] || { h: 0.26, wall: '#252a33', trim: '#15181f', style: 'vent' };
+      const elevPx = !schem ? Math.max(0, Math.round(spec25.h * ts)) : 0;
 
-      // Layered soft drop shadow for 3D elevation
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
-      ctx.fillRect(p.x + 3.5, p.y + 4.5, w - 1, h - 1);
+      // 2.5D Grounded front facade & plinth anchored to footprint bottom edge (p.y + h)
+      if (!schem && elevPx >= 2) {
+        this.drawBuildingFacade25D(e, fam, p.x, p.y, w, h, elevPx, ts, t, nightDarkness, spec25, tier);
+      } else {
+        // Fallback soft drop shadow in schematic / extreme zoom-out
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.46)';
+        ctx.fillRect(p.x + 3.5, p.y + 4.5, w - 1, h - 1);
+      }
 
-      // Metallic chassis base + subtle top bevel & bottom shade
+      // Elevate roof & all top-down machinery cleanly by -elevPx in 2.5D
+      if (elevPx >= 2) {
+        ctx.save();
+        ctx.translate(0, -elevPx);
+      }
+
+      // Metallic roof chassis base + subtle top bevel & bottom overhang lip
       ctx.fillStyle = body;
       ctx.fillRect(p.x + 1, p.y + 1, w - 2, h - 2);
       if (!schem) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
         ctx.fillRect(p.x + 2, p.y + 2, w - 4, Math.max(2, ts * 0.1));
-        ctx.fillStyle = 'rgba(0, 0, 0, 0.26)';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
         ctx.fillRect(p.x + 2, p.y + h - Math.max(2, ts * 0.1) - 1, w - 4, Math.max(2, ts * 0.1));
       }
 
@@ -1951,12 +2166,22 @@ export const Render = {
           ctx.stroke();
           ctx.restore();
 
-          // Armored inner plaque
+          // Armored inner plaque + raised 2.5D command spire beacon
           ctx.fillStyle = 'rgba(20, 24, 32, 0.92)';
           ctx.fillRect(cx - ts * 0.78, cy - ts * 0.42, ts * 1.56, ts * 0.84);
           ctx.strokeStyle = '#9be0ff';
           ctx.lineWidth = 1.5;
           ctx.strokeRect(cx - ts * 0.78, cy - ts * 0.42, ts * 1.56, ts * 0.84);
+          // Elevated command spire rising north of plaque
+          const spireH = ts * 0.36;
+          ctx.fillStyle = '#4c5769';
+          ctx.fillRect(cx - ts * 0.14, cy - ts * 0.42 - spireH, ts * 0.28, spireH);
+          ctx.fillStyle = '#8ecae6';
+          ctx.fillRect(cx - ts * 0.05, cy - ts * 0.42 - spireH - ts * 0.22, ts * 0.1, ts * 0.22);
+          ctx.fillStyle = `rgba(175, 240, 255, ${(0.65 + 0.35 * pulse).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(cx, cy - ts * 0.42 - spireH - ts * 0.24, Math.max(2, ts * 0.09), 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = '#edf6ff';
           ctx.font = `bold ${Math.max(11, Math.floor(ts * 0.48))}px monospace`;
           ctx.textAlign = 'center';
@@ -2178,20 +2403,38 @@ export const Render = {
           ctx.moveTo(p.x + w - pad, p.y + pad); ctx.lineTo(p.x + pad, p.y + h - pad);
           ctx.stroke();
 
+          // Tall 2.5D vertical lattice steel mast rising above roof
+          const mastH = ts * 0.62;
+          const tipY = cy - mastH;
+          ctx.fillStyle = '#3c4352';
+          ctx.beginPath();
+          ctx.moveTo(cx - ts * 0.16, cy + ts * 0.08);
+          ctx.lineTo(cx - ts * 0.06, tipY);
+          ctx.lineTo(cx + ts * 0.06, tipY);
+          ctx.lineTo(cx + ts * 0.16, cy + ts * 0.08);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = '#8b97a8';
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          // Cross-arm insulator bar near tip
+          ctx.fillStyle = '#a4b0c2';
+          ctx.fillRect(cx - ts * 0.22, tipY + ts * 0.1, ts * 0.44, Math.max(1.5, ts * 0.06));
+
           if (e.powered) {
             const pCol = State.neonGrid ? '121, 212, 245' : '232, 180, 78';
-            const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, ts * 0.36);
+            const grad = ctx.createRadialGradient(cx, tipY, 1, cx, tipY, ts * 0.34);
             grad.addColorStop(0, State.neonGrid ? '#eefcff' : '#fff5c4');
-            grad.addColorStop(0.5, `rgba(${pCol}, 0.85)`);
+            grad.addColorStop(0.5, `rgba(${pCol}, 0.88)`);
             grad.addColorStop(1, `rgba(${pCol}, 0)`);
             ctx.fillStyle = grad;
             ctx.beginPath();
-            ctx.arc(cx, cy, ts * 0.36, 0, Math.PI * 2);
+            ctx.arc(cx, tipY, ts * 0.34, 0, Math.PI * 2);
             ctx.fill();
           } else {
             ctx.fillStyle = '#5a606e';
             ctx.beginPath();
-            ctx.arc(cx, cy, ts * 0.16, 0, Math.PI * 2);
+            ctx.arc(cx, tipY, ts * 0.12, 0, Math.PI * 2);
             ctx.fill();
           }
         } else if (fam === 'coalgen') {
@@ -2222,8 +2465,7 @@ export const Render = {
           ctx.restore();
         } else if (fam === 'wind') {
           const dayState = getPlanetDayState();
-          const windSpd = Math.max(0.35, dayState.windNow);
-          // Concrete octagonal pad + dark wind shadow sweep
+          // Concrete octagonal pad
           ctx.fillStyle = '#252c36';
           ctx.beginPath();
           ctx.arc(cx, cy, ts * 0.68, 0, Math.PI * 2);
@@ -2235,10 +2477,10 @@ export const Render = {
           // Subtle rotating ground shadow of blades (monotonically integrated phase — never jumps or reverses!)
           const rotAng = (this._windPhase || 0) + e.id * 1.1;
           ctx.save();
-          ctx.translate(cx + ts * 0.12, cy + ts * 0.14);
+          ctx.translate(cx + ts * 0.18, cy + ts * 0.18);
           ctx.rotate(rotAng);
-          ctx.strokeStyle = 'rgba(0, 0, 0, 0.28)';
-          ctx.lineWidth = Math.max(2.2, ts * 0.11);
+          ctx.strokeStyle = 'rgba(0, 0, 0, 0.25)';
+          ctx.lineWidth = Math.max(2.2, ts * 0.10);
           ctx.lineCap = 'round';
           for (let i = 0; i < 3; i++) {
             const a = (i * Math.PI * 2) / 3;
@@ -2249,15 +2491,30 @@ export const Render = {
           }
           ctx.restore();
 
-          // Steel turbine tower collar
-          ctx.fillStyle = '#8fa0b3';
+          // Tall 2.5D tapered white-steel turbine tower mast rising high above pedestal!
+          const mastH = ts * 0.88;
+          const hubY = cy - mastH;
+          ctx.fillStyle = '#9aaec2';
           ctx.beginPath();
-          ctx.arc(cx, cy, ts * 0.24, 0, Math.PI * 2);
+          ctx.moveTo(cx - ts * 0.20, cy + ts * 0.06);
+          ctx.lineTo(cx - ts * 0.08, hubY);
+          ctx.lineTo(cx + ts * 0.08, hubY);
+          ctx.lineTo(cx + ts * 0.20, cy + ts * 0.06);
+          ctx.closePath();
+          ctx.fill();
+          // Bright sunlit left edge of mast
+          ctx.fillStyle = '#dce8f5';
+          ctx.beginPath();
+          ctx.moveTo(cx - ts * 0.19, cy + ts * 0.05);
+          ctx.lineTo(cx - ts * 0.08, hubY);
+          ctx.lineTo(cx - ts * 0.01, hubY);
+          ctx.lineTo(cx - ts * 0.06, cy + ts * 0.05);
+          ctx.closePath();
           ctx.fill();
 
-          // 3 crisp aerodynamic spinning blades
+          // 3 crisp aerodynamic spinning blades mounted high at hubY!
           ctx.save();
-          ctx.translate(cx, cy);
+          ctx.translate(cx, hubY);
           ctx.rotate(rotAng);
           for (let i = 0; i < 3; i++) {
             ctx.save();
@@ -2265,14 +2522,14 @@ export const Render = {
             ctx.fillStyle = '#e4effa';
             ctx.beginPath();
             ctx.moveTo(0, -ts * 0.05);
-            ctx.lineTo(ts * 0.84, -ts * 0.02);
-            ctx.lineTo(ts * 0.80, ts * 0.06);
+            ctx.lineTo(ts * 0.88, -ts * 0.02);
+            ctx.lineTo(ts * 0.84, ts * 0.06);
             ctx.lineTo(0, ts * 0.08);
             ctx.closePath();
             ctx.fill();
             // Cyan blade tip accent
             ctx.fillStyle = '#6ecff5';
-            ctx.fillRect(ts * 0.66, -ts * 0.02, ts * 0.14, ts * 0.06);
+            ctx.fillRect(ts * 0.70, -ts * 0.02, ts * 0.14, ts * 0.06);
             ctx.restore();
           }
           // Glowing nacelle hub
@@ -2612,15 +2869,23 @@ export const Render = {
           ctx.fillText(it.sym, cx, cy);
         }
       }
+      if (elevPx >= 2) {
+        ctx.restore();
+      }
     }
 
-    // Paused overlay badge OR blinking ⚡ if unpowered consumer / disconnected pylon
+    // Paused overlay badge OR blinking ⚡ if unpowered consumer / disconnected pylon (aligned to 2.5D roof!)
+    const famOv = getFamily(e.type);
+    const spOv = (!schem && !isBeltType(e.type) && e.type !== 'bridge' && !isSorterType(e.type)) ? BUILDING_25D[famOv] : null;
+    const ovLift = spOv ? Math.max(0, Math.round(spOv.h * ts)) : 0;
+    const ovCy = cy - ovLift;
+
     if (e.paused) {
       ctx.fillStyle = 'rgba(16, 18, 22, 0.42)';
-      ctx.fillRect(p.x + 1, p.y + 1, w - 2, h - 2);
+      ctx.fillRect(p.x + 1, p.y - ovLift + 1, w - 2, h + ovLift - 2);
       const badgeR = Math.max(8, Math.min(16, ts * 0.38));
       ctx.fillStyle = 'rgba(20, 22, 26, 0.92)';
-      ctx.beginPath(); ctx.arc(cx, cy, badgeR, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx, ovCy, badgeR, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = '#d4a24c';
       ctx.lineWidth = 1.6;
       ctx.stroke();
@@ -2628,16 +2893,16 @@ export const Render = {
       ctx.font = `bold ${Math.max(10, Math.floor(badgeR * 1.15))}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('⏸', cx, cy + 0.5);
+      ctx.fillText('⏸', cx, ovCy + 0.5);
     } else if (!e.powered && (BUILDINGS[e.type].powerMW > 0 || e.type === 'pylon') && Math.floor(t * 3) % 2 === 0) {
       ctx.fillStyle = '#d4a24c';
       ctx.font = `bold ${Math.max(12, Math.floor(ts * 0.55))}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText('⚡', cx, cy);
+      ctx.fillText('⚡', cx, ovCy);
     }
     if (e.deconReq) {
-      this.drawDeconOverlay(p.x, p.y, w, h, t, e.id);
+      this.drawDeconOverlay(p.x, p.y - ovLift, w, h + ovLift, t, e.id);
     }
   },
 
@@ -2661,6 +2926,265 @@ export const Render = {
     ctx.moveTo(cx - xr, cy - xr); ctx.lineTo(cx + xr, cy + xr);
     ctx.moveTo(cx + xr, cy - xr); ctx.lineTo(cx - xr, cy + xr);
     ctx.stroke();
+    ctx.restore();
+  },
+
+  drawBuildingShadow25D(e, ts, sunVec) {
+    const fam = getFamily(e.type);
+    const spec = BUILDING_25D[fam];
+    if (!spec || spec.h <= 0.08) return;
+    const p = Cam.w2s(e.x, e.y);
+    const w = e.size * ts;
+    const h = e.size * ts;
+    const hPx = spec.h * ts;
+    // Wind turbines and pylons cast taller slender shadows
+    const shadowMul = (fam === 'wind' || fam === 'pylon') ? 1.55 : 1.05;
+    const dx = hPx * sunVec.sxMul * shadowMul;
+    const dy = hPx * sunVec.syMul * shadowMul;
+
+    ctx.save();
+    ctx.fillStyle = `rgba(4, 7, 14, ${sunVec.alpha.toFixed(3)})`;
+    // Soft directional parallelogram shadow anchored to footprint base
+    const bx0 = p.x + 1;
+    const bx1 = p.x + w - 1;
+    const by0 = p.y + 2;
+    const by1 = p.y + h - 1;
+    ctx.beginPath();
+    if (dx >= 0) {
+      ctx.moveTo(bx0, by1);
+      ctx.lineTo(bx1, by1);
+      ctx.lineTo(bx1, by0);
+      ctx.lineTo(bx1 + dx, by0 + dy);
+      ctx.lineTo(bx1 + dx, by1 + dy);
+      ctx.lineTo(bx0 + dx, by1 + dy);
+    } else {
+      ctx.moveTo(bx1, by1);
+      ctx.lineTo(bx0, by1);
+      ctx.lineTo(bx0, by0);
+      ctx.lineTo(bx0 + dx, by0 + dy);
+      ctx.lineTo(bx0 + dx, by1 + dy);
+      ctx.lineTo(bx1 + dx, by1 + dy);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  },
+
+  drawBuildingFacade25D(e, fam, px, py, w, h, elevPx, ts, t, nightAmt, spec, tier) {
+    const wallTop = py + h - elevPx - 1;
+    const wallH = elevPx + 1;
+    const wallX = px + 1;
+    const wallW = w - 2;
+
+    // 1. Ground contact ambient occlusion strip
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.fillRect(px, py + h - 1, w, Math.max(2, ts * 0.08));
+
+    // 2. Extruded front wall body
+    ctx.fillStyle = spec.wall;
+    ctx.fillRect(wallX, wallTop, wallW, wallH);
+
+    // 3. Darker bottom foundation plinth & shadow gradient under roof overhang
+    const plinthH = Math.max(2, Math.round(wallH * 0.24));
+    ctx.fillStyle = spec.trim;
+    ctx.fillRect(wallX, py + h - plinthH - 1, wallW, plinthH);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.34)';
+    ctx.fillRect(wallX, wallTop, wallW, Math.max(1.5, wallH * 0.22));
+
+    // 4. Vertical structural corner pilasters
+    const pilW = Math.max(2, Math.round(ts * 0.1));
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+    ctx.fillRect(wallX + 1, wallTop + 1, pilW, wallH - 2);
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.fillRect(wallX + wallW - pilW - 1, wallTop + 1, pilW, wallH - 2);
+
+    // 5. Building-specific architectural front details (when zoomed enough to read cleanly)
+    if (elevPx >= 5 && wallW >= 18) {
+      const midY = wallTop + Math.round(wallH * 0.34);
+      const detH = Math.max(2, Math.round(wallH * 0.34));
+      const litBoost = 0.55 + 0.45 * nightAmt;
+
+      if (spec.style === 'hub') {
+        // Command citadel illuminated panoramic bridge strip + side armored bays
+        const stripW = wallW * 0.46;
+        const sx = wallX + (wallW - stripW) / 2;
+        ctx.fillStyle = '#0e1622';
+        ctx.fillRect(sx - 1, midY - 1, stripW + 2, detH + 2);
+        ctx.fillStyle = `rgba(124, 214, 248, ${(0.72 * litBoost + 0.25).toFixed(2)})`;
+        ctx.fillRect(sx, midY, stripW, detH);
+        // Side bay doors
+        const bayW = Math.max(4, wallW * 0.12);
+        ctx.fillStyle = '#121620';
+        ctx.fillRect(wallX + wallW * 0.10, midY, bayW, detH + plinthH * 0.5);
+        ctx.fillRect(wallX + wallW * 0.90 - bayW, midY, bayW, detH + plinthH * 0.5);
+      } else if (spec.style === 'furnace' || spec.style === 'coal') {
+        // Glowing firebox grate on front facade
+        const gW = wallW * 0.52;
+        const gx = wallX + (wallW - gW) / 2;
+        ctx.fillStyle = '#120e10';
+        ctx.fillRect(gx, midY, gW, detH + 1);
+        if (e.active) {
+          const fl = 0.78 + 0.22 * Math.sin(t * 9 + e.id);
+          ctx.fillStyle = `rgba(255, 148, 56, ${(0.85 * fl).toFixed(2)})`;
+          ctx.fillRect(gx + 1.5, midY + 1, gW - 3, Math.max(1.5, detH - 1));
+          // Vertical grate bars
+          ctx.fillStyle = '#1b1416';
+          for (let i = 1; i <= 3; i++) {
+            ctx.fillRect(gx + (gW * i) / 4, midY, 1.2, detH + 1);
+          }
+        }
+      } else if (spec.style === 'assembler') {
+        // Illuminated workshop windows along front wall
+        const winCount = 4;
+        const padX = wallW * 0.14;
+        const span = wallW - padX * 2;
+        const wStep = span / winCount;
+        const wW = Math.max(2.5, wStep * 0.58);
+        for (let i = 0; i < winCount; i++) {
+          const wx = wallX + padX + i * wStep + (wStep - wW) / 2;
+          ctx.fillStyle = e.active
+            ? `rgba(148, 222, 248, ${(0.52 + 0.42 * nightAmt).toFixed(2)})`
+            : 'rgba(30, 40, 48, 0.9)';
+          ctx.fillRect(wx, midY, wW, detH);
+        }
+      } else if (spec.style === 'chem') {
+        // Chemical bay vertical sight-glass gauges
+        const gCount = 3;
+        const padX = wallW * 0.18;
+        const span = wallW - padX * 2;
+        const step = span / gCount;
+        for (let i = 0; i < gCount; i++) {
+          const gx = wallX + padX + i * step + step * 0.25;
+          ctx.fillStyle = '#0d1818';
+          ctx.fillRect(gx, wallTop + 2, Math.max(3, step * 0.45), wallH - plinthH - 2);
+          if (e.active) {
+            ctx.fillStyle = `rgba(94, 224, 196, ${(0.58 + 0.35 * nightAmt).toFixed(2)})`;
+            ctx.fillRect(gx + 1, midY, Math.max(1.5, step * 0.45 - 2), detH);
+          }
+        }
+      } else if (spec.style === 'nuclear') {
+        // Containment emerald Cherenkov viewing slits
+        const sW = wallW * 0.58;
+        const sx = wallX + (wallW - sW) / 2;
+        ctx.fillStyle = '#0a1412';
+        ctx.fillRect(sx, midY, sW, detH);
+        if (e.active) {
+          const pl = 0.78 + 0.22 * Math.sin(t * 5 + e.id);
+          ctx.fillStyle = `rgba(88, 240, 165, ${(0.82 * pl).toFixed(2)})`;
+          ctx.fillRect(sx + 1.5, midY + 1, sW - 3, Math.max(1.5, detH - 2));
+        }
+      } else if (spec.style === 'silo') {
+        // Reinforced silo bunker with front horizontal fill gauge
+        const barW = wallW * 0.68;
+        const bx = wallX + (wallW - barW) / 2;
+        let total = 0;
+        for (const q of Object.values(e.inv || {})) total += q;
+        const pct = Math.min(1, total / Math.max(1, Sim.getSiloCap()));
+        ctx.fillStyle = '#12151c';
+        ctx.fillRect(bx, midY, barW, detH);
+        if (pct > 0.01) {
+          ctx.fillStyle = pct > 0.85 ? '#e0ab4f' : '#7cc0eb';
+          ctx.fillRect(bx + 1, midY + 1, Math.max(1, (barW - 2) * pct), Math.max(1, detH - 2));
+        }
+      } else if (spec.style === 'accumulator') {
+        // Front LED battery charge strip
+        const barW = wallW * 0.68;
+        const bx = wallX + (wallW - barW) / 2;
+        const maxMJ = BUILDINGS.accumulator.maxMJ || 180;
+        const pct = Math.max(0, Math.min(1, (e.chargeMJ || 0) / maxMJ));
+        ctx.fillStyle = '#0e1717';
+        ctx.fillRect(bx, midY, barW, detH);
+        if (pct > 0.01) {
+          ctx.fillStyle = (e.chargeRateMW || 0) < -0.02 ? '#e0ab4f' : '#6be09a';
+          ctx.fillRect(bx + 1, midY + 1, Math.max(1, (barW - 2) * pct), Math.max(1, detH - 2));
+        }
+      } else if (spec.style === 'orbital') {
+        // Orbital launch pad beacon strip + struts
+        const bW = wallW * 0.64;
+        const bx = wallX + (wallW - bW) / 2;
+        ctx.fillStyle = '#121626';
+        ctx.fillRect(bx, midY, bW, detH);
+        if (e.powered) {
+          ctx.fillStyle = e.orbitalMode === 'recv' ? '#6be09a' : '#9c82f5';
+          ctx.fillRect(bx + 2, midY + 1, bW - 4, Math.max(1.5, detH - 2));
+        }
+      } else if (spec.style === 'dyson') {
+        // Golden Dyson collector trim
+        const bW = wallW * 0.62;
+        const bx = wallX + (wallW - bW) / 2;
+        ctx.fillStyle = '#18130a';
+        ctx.fillRect(bx, midY, bW, detH);
+        if (e.active && (e.dysonRecvMW || 0) > 0.01) {
+          ctx.fillStyle = '#f5c96b';
+          ctx.fillRect(bx + 2, midY + 1, bW - 4, Math.max(1.5, detH - 2));
+        }
+      } else if (spec.style === 'geo') {
+        // Geothermal orange intake vents
+        const bW = wallW * 0.56;
+        const bx = wallX + (wallW - bW) / 2;
+        ctx.fillStyle = '#1a0e0c';
+        ctx.fillRect(bx, midY, bW, detH);
+        ctx.fillStyle = 'rgba(245, 134, 62, 0.72)';
+        ctx.fillRect(bx + 1.5, midY + 1, bW - 3, Math.max(1.5, detH - 2));
+      } else if (spec.style === 'vent' || spec.style === 'pump') {
+        // Industrial intake slats
+        const sW = wallW * 0.52;
+        const sx = wallX + (wallW - sW) / 2;
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.36)';
+        ctx.fillRect(sx, midY, sW, Math.max(1.5, detH * 0.45));
+        if (detH >= 4) ctx.fillRect(sx, midY + Math.round(detH * 0.65), sW, Math.max(1.5, detH * 0.38));
+      }
+    }
+
+    // 6. Crisp outer border around the front wall (matching MK tier accent)
+    const wallBorder = State.selectedId === e.id
+      ? '#ffffff'
+      : (tier === 3 ? '#c2903c' : tier === 2 ? '#549ec2' : 'rgba(12, 14, 18, 0.9)');
+    ctx.strokeStyle = wallBorder;
+    ctx.lineWidth = State.selectedId === e.id ? 2 : 1.2;
+    ctx.strokeRect(wallX + 0.5, wallTop + 0.5, wallW - 1, wallH - 1);
+  },
+
+  drawAmbientPlumes25D(e, ts, t) {
+    if (e.paused || ts < 14) return;
+    const fam = getFamily(e.type);
+    let col = null;
+    let count = 0;
+    let speed = 0.55;
+    let maxRise = 1.1;
+    let baseR = 0.16;
+
+    if (fam === 'coalgen' && e.active) {
+      col = '180, 186, 196'; count = 3; speed = 0.48; maxRise = 1.35; baseR = 0.22;
+    } else if (fam === 'furnace' && e.active) {
+      col = '210, 192, 178'; count = 2; speed = 0.52; maxRise = 0.95; baseR = 0.15;
+    } else if (fam === 'geothermal') {
+      col = '232, 240, 248'; count = 3; speed = 0.62; maxRise = 1.45; baseR = 0.23;
+    } else if (fam === 'chemplant' && e.active) {
+      col = '162, 230, 220'; count = 2; speed = 0.45; maxRise = 1.05; baseR = 0.17;
+    } else {
+      return;
+    }
+
+    const spec = BUILDING_25D[fam];
+    const elevPx = (spec ? spec.h : 0.3) * ts;
+    const baseP = Cam.w2s(e.x + e.size * 0.5, e.y + e.size * 0.35);
+    const ox = baseP.x;
+    const oy = baseP.y - elevPx;
+
+    ctx.save();
+    for (let i = 0; i < count; i++) {
+      const phase = (t * speed + e.id * 0.37 + i / count) % 1;
+      const px = ox + Math.sin(phase * 5.2 + e.id) * ts * 0.14 + phase * ts * 0.24;
+      const py = oy - phase * maxRise * ts;
+      const r = ts * (baseR * (0.55 + phase * 1.15));
+      const alpha = Math.sin(phase * Math.PI) * 0.24;
+      if (alpha <= 0.01) continue;
+      ctx.fillStyle = `rgba(${col}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   },
 

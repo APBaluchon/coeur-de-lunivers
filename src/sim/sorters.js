@@ -1,12 +1,12 @@
-import { AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=66';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=66';
-import { BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=66';
-import { RECIPES } from '../data/recipes.js?v=66';
-import { keyXY } from '../core/math.js?v=66';
-import { State } from '../core/state.js?v=66';
-import { getAt, ensureOrbitalLogistics } from './entities.js?v=66';
-import { canInsert, insert, extract, listExtractableItems } from './inventory.js?v=66';
-import { collectBeltLineEntities } from './manual.js?v=66';
+import { AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=82';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=82';
+import { BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=82';
+import { RECIPES } from '../data/recipes.js?v=82';
+import { keyXY } from '../core/math.js?v=82';
+import { State } from '../core/state.js?v=82';
+import { getAt, ensureOrbitalLogistics } from './entities.js?v=82';
+import { canInsert, insert, extract, listExtractableItems } from './inventory.js?v=82';
+import { collectBeltLineEntities } from './manual.js?v=82';
 
 export const MAX_SORTER_LEN = 3;
 
@@ -51,14 +51,12 @@ export function getSorterEndpointAt(x, y, allowGhosts = false) {
 }
 
 /**
- * If the user clicks the centers of two adjacent/nearby large buildings (e.g. Assembler -> Hub)
- * and the center-to-center distance exceeds MAX_SORTER_LEN, snap to their facing edge tiles.
+ * Always snaps multi-tile building endpoints to their facing outer perimeter tile
+ * so sorters NEVER extend inside a building's interior (only connect cleanly to its contour!).
  */
 export function snapSorterEndpoints(fromX, fromY, toX, toY, allowGhosts = false) {
   const dir = getSorterDir(fromX, fromY, toX, toY);
   if (dir === -1) return { fromX, fromY, toX, toY };
-  const len = Math.abs(toX - fromX) + Math.abs(toY - fromY);
-  if (len <= MAX_SORTER_LEN) return { fromX, fromY, toX, toY };
 
   const src = getSorterEndpointAt(fromX, fromY, allowGhosts);
   const dst = getSorterEndpointAt(toX, toY, allowGhosts);
@@ -67,13 +65,22 @@ export function snapSorterEndpoints(fromX, fromY, toX, toY, allowGhosts = false)
   }
 
   let sx = fromX, sy = fromY, ex = toX, ey = toY;
-  if (dir === 1) { sx = src.x + src.size - 1; ex = dst.x; }
-  else if (dir === 3) { sx = src.x; ex = dst.x + dst.size - 1; }
-  else if (dir === 2) { sy = src.y + src.size - 1; ey = dst.y; }
-  else if (dir === 0) { sy = src.y; ey = dst.y + dst.size - 1; }
+  if (dir === 1) {
+    if (src.size > 1) sx = src.x + src.size - 1;
+    if (dst.size > 1) ex = dst.x;
+  } else if (dir === 3) {
+    if (src.size > 1) sx = src.x;
+    if (dst.size > 1) ex = dst.x + dst.size - 1;
+  } else if (dir === 2) {
+    if (src.size > 1) sy = src.y + src.size - 1;
+    if (dst.size > 1) ey = dst.y;
+  } else if (dir === 0) {
+    if (src.size > 1) sy = src.y;
+    if (dst.size > 1) ey = dst.y + dst.size - 1;
+  }
 
   const snappedLen = Math.abs(ex - sx) + Math.abs(ey - sy);
-  if (getSorterDir(sx, sy, ex, ey) === dir && snappedLen >= 1 && snappedLen <= MAX_SORTER_LEN) {
+  if (getSorterDir(sx, sy, ex, ey) === dir && snappedLen >= 1) {
     return { fromX: sx, fromY: sy, toX: ex, toY: ey };
   }
   return { fromX, fromY, toX, toY };
@@ -106,13 +113,13 @@ export function validateSorterSpan(type, fromX, fromY, toX, toY, allowGhosts = f
   if (!isSorterEndpoint(dst)) return { ok: false, reason: 'Arrivée sur un bâtiment ou un tapis requise' };
   if (src.id === dst.id) return { ok: false, reason: 'Départ et arrivée doivent être distincts' };
 
-  // Intermediate tiles (if len 2 or 3) may cross empty ground, belts, or bridges, not solid buildings
+  // Intermediate tiles (if len 2 or 3) may cross empty ground, belts, or bridges, NEVER inside any building (including src/dst)
   for (let step = 1; step < len; step++) {
     const mx = fromX + DX[dir] * step;
     const my = fromY + DY[dir] * step;
     const mid = getAt(mx, my);
-    if (mid && mid.id !== src.id && mid.id !== dst.id && !isBeltType(mid.type) && mid.type !== 'bridge') {
-      return { ok: false, reason: 'Trajet bloqué par un bâtiment' };
+    if (mid && !isBeltType(mid.type) && mid.type !== 'bridge') {
+      return { ok: false, reason: 'Trajet bloqué par un bâtiment (branchez sur le contour)' };
     }
   }
 
@@ -133,12 +140,13 @@ export function validateSorterSpan(type, fromX, fromY, toX, toY, allowGhosts = f
 
 export function moveSorter(s, fromX, fromY, toX, toY) {
   if (!s) return { ok: false, reason: 'Sorter introuvable' };
-  const check = validateSorterSpan(s.type, fromX, fromY, toX, toY, false, s.id);
+  const ep = snapSorterEndpoints(fromX, fromY, toX, toY, false);
+  const check = validateSorterSpan(s.type, ep.fromX, ep.fromY, ep.toX, ep.toY, false, s.id);
   if (!check.ok) return check;
-  s.fromX = fromX;
-  s.fromY = fromY;
-  s.toX = toX;
-  s.toY = toY;
+  s.fromX = ep.fromX;
+  s.fromY = ep.fromY;
+  s.toX = ep.toX;
+  s.toY = ep.toY;
   s.dir = check.dir;
   s.len = check.len;
   return { ok: true, dir: check.dir, len: check.len };
@@ -400,8 +408,12 @@ export function updateSorters(dt) {
       s.active = false;
       continue;
     }
-    s.cd -= dt * State.powerSat * State.beltSpeedMult * (State.sorterSpeedMult || 1);
-    if (s.animT > 0) s.animT = Math.max(0, s.animT - dt * 3.6);
+    const effSpd = State.powerSat * State.beltSpeedMult * (State.sorterSpeedMult || 1);
+    s.cd -= dt * effSpd;
+    if (s.animT > 0) {
+      const animRate = Math.max(2.2, effSpd / Math.max(0.08, def.rate));
+      s.animT = Math.max(0, s.animT - dt * animRate);
+    }
     if (s.cd > 0) continue;
 
     const src = getAt(s.fromX, s.fromY);

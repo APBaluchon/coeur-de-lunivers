@@ -5,10 +5,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>DysonIO</title>
-  <link rel="stylesheet" href="styles/base.css?v=66" />
-  <link rel="stylesheet" href="styles/hud.css?v=66" />
-  <link rel="stylesheet" href="styles/inspector.css?v=66" />
-  <link rel="stylesheet" href="styles/modals.css?v=66" />
+  <link rel="stylesheet" href="styles/base.css?v=82" />
+  <link rel="stylesheet" href="styles/hud.css?v=82" />
+  <link rel="stylesheet" href="styles/inspector.css?v=82" />
+  <link rel="stylesheet" href="styles/modals.css?v=82" />
 </head>
 
 <body>
@@ -171,11 +171,11 @@
             →</button>
         </div>
       </div>
-      <div class="chip-wrap" id="wrap-alerts" style="display:none;">
-        <div class="chip chip-interactive warn" id="chip-alerts">⚠ 0</div>
+      <div class="chip-wrap" id="wrap-alerts">
+        <div class="chip chip-interactive alert-ok" id="chip-alerts">0</div>
         <div class="chip-popover" id="pop-alerts" style="width:335px;">
           <div class="chip-pop-title">Centre d'Alertes Multi-Planètes</div>
-          <div class="chip-pop-body" id="pop-alerts-body"></div>
+          <div class="chip-pop-body" id="pop-alerts-body">Aucune alerte active sur tes planètes.</div>
         </div>
       </div>
     </div>
@@ -337,7 +337,7 @@
   <!-- Floating Item Tooltip -->
   <div id="item-tooltip" class="panel" style="display:none;"></div>
 
-  <script type="module" src="src/main.js?v=66"></script>
+  <script type="module" src="src/main.js?v=82"></script>
 </body>
 
 </html>

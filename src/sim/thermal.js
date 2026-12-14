@@ -1,6 +1,6 @@
-import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=66';
-import { heatIdx } from '../core/math.js?v=66';
-import { State } from '../core/state.js?v=66';
+import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=82';
+import { heatIdx } from '../core/math.js?v=82';
+import { State } from '../core/state.js?v=82';
 
 export function getThermalEff(temp) {
   const thresh = 85 + State.heatThreshBonus;

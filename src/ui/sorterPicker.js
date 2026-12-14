@@ -1,11 +1,11 @@
-import { ITEMS } from '../data/items.js?v=66';
-import { BUILDINGS } from '../data/buildings.js?v=66';
-import { State } from '../core/state.js?v=66';
-import { Sim } from '../sim/simulation.js?v=66';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=66';
-import { Cam } from '../render/camera.js?v=66';
-import { SFX } from '../audio/sfx.js?v=66';
-import { renderItemIcon } from './itemIcon.js?v=66';
+import { ITEMS } from '../data/items.js?v=82';
+import { BUILDINGS } from '../data/buildings.js?v=82';
+import { State } from '../core/state.js?v=82';
+import { Sim } from '../sim/simulation.js?v=82';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=82';
+import { Cam } from '../render/camera.js?v=82';
+import { SFX } from '../audio/sfx.js?v=82';
+import { renderItemIcon } from './itemIcon.js?v=82';
 
 let onPickerToast = null;
 let onPickerTutorial = null;

@@ -1,24 +1,24 @@
-import { ITEMS } from '../data/items.js?v=66';
-import { BUILDINGS, getFamily } from '../data/buildings.js?v=66';
-import { TECH_TREE } from '../data/techTree.js?v=66';
-import { State } from '../core/state.js?v=66';
+import { ITEMS } from '../data/items.js?v=82';
+import { BUILDINGS, getFamily } from '../data/buildings.js?v=82';
+import { TECH_TREE } from '../data/techTree.js?v=82';
+import { State } from '../core/state.js?v=82';
 import {
   getActivePlanet, getGlobalHubCount, getSystemDysonMW, getSpaceVisionLevel, getPlanetDayState
-} from '../core/planets.js?v=66';
-import { Sim } from '../sim/simulation.js?v=66';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=66';
-import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=66';
-import { collectEmpireAlerts } from '../sim/alerts.js?v=66';
-import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=66';
-import { checkAchievements } from '../sim/achievements.js?v=66';
-import { Atlas } from '../render/atlas.js?v=66';
-import { canvas } from '../render/camera.js?v=66';
-import { SFX } from '../audio/sfx.js?v=66';
-import { Music } from '../audio/music.js?v=66';
-import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=66';
-import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=66';
-import { morphInnerHtml } from './domMorph.js?v=66';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=66';
+} from '../core/planets.js?v=82';
+import { Sim } from '../sim/simulation.js?v=82';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=82';
+import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=82';
+import { collectEmpireAlerts } from '../sim/alerts.js?v=82';
+import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=82';
+import { checkAchievements } from '../sim/achievements.js?v=82';
+import { Atlas } from '../render/atlas.js?v=82';
+import { canvas } from '../render/camera.js?v=82';
+import { SFX } from '../audio/sfx.js?v=82';
+import { Music } from '../audio/music.js?v=82';
+import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=82';
+import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=82';
+import { morphInnerHtml } from './domMorph.js?v=82';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=82';
 
 export function toast(msg) {
   const box = document.getElementById('toast-box');
@@ -525,16 +525,16 @@ export function updateHUD(renderInspector) {
   }
   if (isStockPanelOpen()) renderStockPanel();
 
-  // Multi-Planet Alert Center (hidden when 0 alerts)
+  // Multi-Planet Alert Center (always visible with fixed width so the top bar never resizes!)
   const alertsWrap = document.getElementById('wrap-alerts');
   const alertsChip = document.getElementById('chip-alerts');
   if (alertsWrap && alertsChip) {
     const alerts = collectEmpireAlerts();
     if (!alerts.length) {
-      alertsWrap.style.display = 'none';
-      alertsWrap.classList.remove('pinned');
+      alertsChip.textContent = '0';
+      alertsChip.className = 'chip chip-interactive alert-ok';
+      setHtmlIfChanged('pop-alerts-body', `<div style="color:var(--ok);font-size:11.5px;">Aucune alerte active sur tes planètes.</div>`);
     } else {
-      alertsWrap.style.display = '';
       const hasCrit = alerts.some(a => a.severity === 'crit');
       alertsChip.textContent = `⚠ ${alerts.length}`;
       alertsChip.className = 'chip chip-interactive ' + (hasCrit ? 'crit' : 'warn');

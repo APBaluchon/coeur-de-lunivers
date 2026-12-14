@@ -1,7 +1,7 @@
-import { isLiquidResource } from '../data/items.js?v=66';
-import { BUILDINGS, isPumpType, isExtractorType } from '../data/buildings.js?v=66';
-import { keyXY } from '../core/math.js?v=66';
-import { State } from '../core/state.js?v=66';
+import { isLiquidResource } from '../data/items.js?v=82';
+import { BUILDINGS, isPumpType, isExtractorType } from '../data/buildings.js?v=82';
+import { keyXY } from '../core/math.js?v=82';
+import { State } from '../core/state.js?v=82';
 
 /**
  * Scans ALL colonized planets for actionable industrial alerts.

@@ -1,7 +1,7 @@
-import { WORLD_R } from '../data/constants.js?v=66';
-import { ITEMS } from '../data/items.js?v=66';
-import { State } from '../core/state.js?v=66';
-import { canvas, miniCanvas, miniCtx, Cam } from './camera.js?v=66';
+import { WORLD_R } from '../data/constants.js?v=82';
+import { ITEMS } from '../data/items.js?v=82';
+import { State } from '../core/state.js?v=82';
+import { canvas, miniCanvas, miniCtx, Cam } from './camera.js?v=82';
 
 export function drawMinimap() {
   const W = miniCanvas.width;

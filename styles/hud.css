@@ -64,8 +64,10 @@
   background: var(--bg-2);
   border-color: var(--border-hi);
 }
-.chip.warn { border-color: var(--warn); color: var(--warn); }
-.chip.crit { border-color: var(--crit); color: var(--crit); }
+.chip.warn { border-color: var(--warn); color: var(--warn); background: rgba(212, 162, 76, 0.14); }
+.chip.crit { border-color: var(--crit); color: var(--crit); background: rgba(217, 102, 102, 0.18); }
+.chip.alert-ok { border-color: var(--border); color: var(--text-2); }
+#chip-alerts { min-width: 48px; justify-content: center; font-weight: 700; }
 
 /* Condensed Deck Info Popovers (open DOWNWARD below the top console) */
 .chip-popover {
