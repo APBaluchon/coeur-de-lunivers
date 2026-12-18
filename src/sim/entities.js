@@ -1,13 +1,13 @@
-import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=117';
-import { isLiquidResource } from '../data/items.js?v=117';
+import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=119';
+import { isLiquidResource } from '../data/items.js?v=119';
 import {
   BUILDINGS, getFamily,
   isBeltType, isSorterType, isMinerType, isPumpType, isFurnaceType, isAssemblerType, isChemPlantType
-} from '../data/buildings.js?v=117';
-import { keyXY } from '../core/math.js?v=117';
-import { State } from '../core/state.js?v=117';
-import { recordHistoryOp } from './history.js?v=117';
-import { findAnomalyAt } from './anomalies.js?v=117';
+} from '../data/buildings.js?v=119';
+import { keyXY } from '../core/math.js?v=119';
+import { State } from '../core/state.js?v=119';
+import { recordHistoryOp } from './history.js?v=119';
+import { findAnomalyAt } from './anomalies.js?v=119';
 
 let onEntityRemovedHandler = null;
 
@@ -371,6 +371,38 @@ export function toggleSiloItem(e, dir, itemId) {
     if (oIdx >= 0) other.splice(oIdx, 1);
   }
   ensureSiloLogistics(e);
+}
+
+/**
+ * Ensures a Hub has multi-item request arrays + per-item target caps for Cargo Drones.
+ */
+export function ensureHubLogistics(e) {
+  if (!e || e.type !== 'hub') return { request: [], reqLimits: {} };
+  if (!Array.isArray(e.hubRequestItems)) e.hubRequestItems = [];
+  if (!e.hubReqLimits || typeof e.hubReqLimits !== 'object') e.hubReqLimits = {};
+  return { request: e.hubRequestItems, reqLimits: e.hubReqLimits };
+}
+
+export function getHubItemLimit(e, itemId) {
+  if (!e) return 100;
+  const { reqLimits } = ensureHubLogistics(e);
+  const v = Number(reqLimits[itemId]);
+  return Number.isFinite(v) && v >= 1 ? Math.round(v) : 100;
+}
+
+export function setHubItemLimit(e, itemId, qty, maxCap = 5000) {
+  if (!e || e.type !== 'hub' || !itemId) return;
+  const { reqLimits } = ensureHubLogistics(e);
+  const n = Math.max(1, Math.min(maxCap, Math.round(Number(qty) || 1)));
+  reqLimits[itemId] = n;
+}
+
+export function toggleHubRequestItem(e, itemId) {
+  if (!e || e.type !== 'hub' || !itemId) return;
+  const { request } = ensureHubLogistics(e);
+  const idx = request.indexOf(itemId);
+  if (idx >= 0) request.splice(idx, 1);
+  else request.push(itemId);
 }
 
 /**

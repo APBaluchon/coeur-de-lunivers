@@ -1,40 +1,41 @@
-import { DIR_NAME, DX, DY } from '../data/constants.js?v=117';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=117';
+import { DIR_NAME, DX, DY } from '../data/constants.js?v=119';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=119';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=117';
-import { RECIPES } from '../data/recipes.js?v=117';
-import { keyXY } from '../core/math.js?v=117';
-import { State } from '../core/state.js?v=117';
-import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=117';
-import { getBody } from '../core/universeGen.js?v=117';
+} from '../data/buildings.js?v=119';
+import { RECIPES } from '../data/recipes.js?v=119';
+import { keyXY } from '../core/math.js?v=119';
+import { State } from '../core/state.js?v=119';
+import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=119';
+import { getBody } from '../core/universeGen.js?v=119';
 import {
   CARGO_FUEL_ITEMS, BATCH_CHOICES, countBusyCargos
-} from '../sim/spaceLogistics.js?v=117';
-import { Sim } from '../sim/simulation.js?v=117';
+} from '../sim/spaceLogistics.js?v=119';
+import { Sim } from '../sim/simulation.js?v=119';
 import {
   getSplitterPorts, ensureSiloLogistics, toggleSiloItem, getSiloItemLimit, setSiloItemLimit,
+  ensureHubLogistics, toggleHubRequestItem, getHubItemLimit, setHubItemLimit,
   getEffectiveSiloCap, setSiloMaxCap, getDroneMinBatch, setDroneMinBatch,
   ensureOrbitalLogistics, toggleOrbitalItem, getOrbitalItemLimit, setOrbitalItemLimit
-} from '../sim/entities.js?v=117';
-import { listExtractableItems } from '../sim/inventory.js?v=117';
-import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=117';
+} from '../sim/entities.js?v=119';
+import { listExtractableItems } from '../sim/inventory.js?v=119';
+import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=119';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate, formatNum
-} from '../sim/metrics.js?v=117';
-import { getEntityDiagnostics } from '../sim/diagnostics.js?v=117';
-import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=117';
+} from '../sim/metrics.js?v=119';
+import { getEntityDiagnostics } from '../sim/diagnostics.js?v=119';
+import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=119';
 import {
   ANOMALY_DEFS, ensurePlanetAnomalies, getAnomalyActivationState, activateAnomaly
-} from '../sim/anomalies.js?v=117';
-import { getEntityMaxHp } from '../sim/raids.js?v=117';
-import { copySelectionToBlueprint } from '../sim/blueprints.js?v=117';
-import { SFX } from '../audio/sfx.js?v=117';
-import { Atlas } from '../render/atlas.js?v=117';
-import { toast, syncButtons, setCat, setTool } from './hud.js?v=117';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=117';
-import { triggerTutorial } from './tutorials.js?v=117';
-import { morphInnerHtml } from './domMorph.js?v=117';
+} from '../sim/anomalies.js?v=119';
+import { getEntityMaxHp } from '../sim/raids.js?v=119';
+import { copySelectionToBlueprint } from '../sim/blueprints.js?v=119';
+import { SFX } from '../audio/sfx.js?v=119';
+import { Atlas } from '../render/atlas.js?v=119';
+import { toast, syncButtons, setCat, setTool } from './hud.js?v=119';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=119';
+import { triggerTutorial } from './tutorials.js?v=119';
+import { morphInnerHtml } from './domMorph.js?v=119';
 
 let onHudRefresh = null;
 let onOpenCodex = null;
@@ -46,7 +47,7 @@ let logisticsPickerOpenForId = null;
 
 function renderLogisticsSummary(entityId, {
   sendLabel, recvLabel, sendItems, recvItems, sendDir, recvDir, toggleAction,
-  getSendLimit = null, getRecvLimit = null, maxCap = 250, limitKind = ''
+  getSendLimit = null, getRecvLimit = null, maxCap = 250, limitKind = '', showSend = true
 }) {
   const renderList = (list, dir, cls, getLimit) => {
     if (!list.length) return `<span class="logi-empty">Aucune</span>`;
@@ -77,10 +78,10 @@ function renderLogisticsSummary(entityId, {
     }).join('')}</div>`;
   };
   return `<div class="logi-summary">
-    <div class="logi-sum-row">
+    ${showSend ? `<div class="logi-sum-row">
       <div class="logi-sum-lbl send">${sendLabel} <span>(${sendItems.length})</span></div>
       ${renderList(sendItems, sendDir, 'send', getSendLimit)}
-    </div>
+    </div>` : ''}
     <div class="logi-sum-row">
       <div class="logi-sum-lbl recv">${recvLabel} <span>(${recvItems.length})</span></div>
       ${renderList(recvItems, recvDir, 'recv', getRecvLimit)}
@@ -504,6 +505,45 @@ function renderLineInspector() {
   setBodyIfChanged(html, null);
 }
 
+function getUpgradeCandidates(curType) {
+  const curDef = BUILDINGS[curType];
+  if (!curDef || !curDef.family || !curDef.tier) return [];
+  return Object.values(BUILDINGS)
+    .filter(b =>
+      b.buildable &&
+      b.unlocked &&
+      b.family === curDef.family &&
+      (b.tier || 0) > (curDef.tier || 0) &&
+      b.size === curDef.size
+    )
+    .sort((a, b) => (a.tier || 0) - (b.tier || 0));
+}
+
+function renderUpgradeCardHtml(candidates, actionName, id, pendingGhost) {
+  if (pendingGhost) {
+    const pDef = BUILDINGS[pendingGhost.type];
+    return `<div class="insp-card" style="border-color:rgba(95,168,118,0.45);">
+      <div class="section-lbl"><span>Amélioration en cours</span><span style="color:var(--ok);font-family:var(--font-mono);">Drone en route</span></div>
+      <div style="font-size:11.5px;color:var(--text-1);">Passage vers <b>${pDef ? pDef.name : pendingGhost.type}</b> planifié.</div>
+    </div>`;
+  }
+  if (!candidates.length) return '';
+  const btns = candidates.map(b => {
+    const costStr = Object.entries(b.cost || {})
+      .map(([k, q]) => `${q} ${ITEMS[k]?.sym || k}`)
+      .join(', ');
+    const label = candidates.length === 1 ? `⬆ Améliorer en ${b.name}` : `⬆ MK${b.tier}`;
+    return `<button type="button" class="btn ok" style="flex:1;justify-content:center;font-size:11px;" data-action="${actionName}" data-id="${id}" data-target="${b.id}" title="${b.name} — Coût : ${costStr || 'Gratuit'}">${label}</button>`;
+  }).join('');
+  const nextCost = Object.entries(candidates[0].cost || {})
+    .map(([k, q]) => `${q} ${ITEMS[k]?.sym || k}`)
+    .join(' · ');
+  return `<div class="insp-card">
+    <div class="section-lbl"><span>Amélioration sur place</span><span class="section-hint">${nextCost ? `MK${candidates[0].tier} : ${nextCost}` : ''}</span></div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;">${btns}</div>
+  </div>`;
+}
+
 function renderSorterInspector() {
   const s = State.sorters.get(State.selectedSorterId);
   if (!s) {
@@ -582,6 +622,14 @@ function renderSorterInspector() {
         ? '<span class="insp-badge ok">● Actif</span>'
         : '<span class="insp-badge">En attente</span>';
 
+  const sorterPendingUpgrade = Array.from(State.ghosts.values()).find(g => g.upgradeSorterId === s.id);
+  const sorterUpgradeHtml = renderUpgradeCardHtml(
+    getUpgradeCandidates(s.type),
+    'upgrade-sorter',
+    s.id,
+    sorterPendingUpgrade
+  );
+
   const html = `
     <div class="insp-top">
       <canvas id="insp-prev-c" class="insp-icon" width="32" height="32"></canvas>
@@ -602,6 +650,7 @@ function renderSorterInspector() {
       <button type="button" class="btn" data-action="sorter-rev" data-id="${s.id}">⇄ Inverser</button>
       <button type="button" class="btn crit" data-action="sorter-decon" data-id="${s.id}">Démolir</button>
     </div>
+    ${sorterUpgradeHtml}
     ${s.paused ? '<div class="insp-pause-strip"><span>⏸ Sorter arrêté</span><span>0 MW</span></div>' : ''}
     ${renderDiagnosticsHtml(sorterDiags)}
     <div class="insp-card">
@@ -916,6 +965,13 @@ export function renderInspector() {
     : '';
   const canPause = e.type !== 'hub' && !isBeltType(e.type) && e.type !== 'bridge' && e.type !== 'pylon';
   const diags = e.paused ? [] : getEntityDiagnostics(e);
+  const entPendingUpgrade = Array.from(State.ghosts.values()).find(g => g.upgradeFromId === e.id);
+  const entUpgradeHtml = renderUpgradeCardHtml(
+    getUpgradeCandidates(e.type),
+    'upgrade-entity',
+    e.id,
+    entPendingUpgrade
+  );
 
   let html = `<div class="insp-top">
     <canvas id="insp-prev-c" class="insp-icon" width="32" height="32"></canvas>
@@ -937,6 +993,7 @@ export function renderInspector() {
     ${(isBeltType(e.type) || isSorterType(e.type) || e.type === 'splitter') ? `<button type="button" class="btn" data-action="rot" data-id="${e.id}">Pivoter</button>` : ''}
     ${e.type !== 'hub' ? `<button type="button" class="btn crit" data-action="decon" data-id="${e.id}">Démolir</button>` : ''}
   </div>
+  ${entUpgradeHtml}
   ${e.paused ? '<div class="insp-pause-strip"><span>⏸ Arrêtée manuellement</span><span>0 MW · 0 chaleur</span></div>' : ''}
   ${renderDiagnosticsHtml(diags)}`;
 
@@ -973,13 +1030,59 @@ export function renderInspector() {
     </div>`;
     {
       const offerOn = e.hubOffer !== false;
-      html += `<div>
-        <div class="section-lbl">Logistique Drones Cargo</div>
+      const { request: hubReqItems } = ensureHubLogistics(e);
+      const filterItems = getDiscoveredItems(hubReqItems);
+      const defaultBatch = State.turboDrones ? 10 : 5;
+      const minBatch = getDroneMinBatch(e, defaultBatch);
+      const pickerOpen = logisticsPickerOpenForId === e.id;
+      html += `<div class="insp-card">
+        <div class="section-lbl">
+          <span>Logistique Drones Cargo</span>
+          <span class="section-hint">${hubReqItems.length > 0 ? `${hubReqItems.length} demande${hubReqItems.length > 1 ? 's' : ''}` : (offerOn ? 'Offre active' : 'Inactif')}</span>
+        </div>
         <div class="detail-row" style="margin-bottom:5px;">
           <span>Offre vers Silos &amp; Relais</span>
           <button type="button" class="btn ${offerOn ? 'ok' : ''}" style="padding:2px 8px;font-size:11px;" data-action="hub-offer" data-id="${e.id}">${offerOn ? 'Actif (Offre)' : 'Désactivé'}</button>
         </div>
-        <div style="font-size:11px;color:var(--text-2);line-height:1.35;">Par défaut, le Hub sert d'Offre : tes drones viennent y chercher les ressources demandées par tes Silos et Relais.</div>
+        <div style="font-size:10.5px;color:var(--text-2);line-height:1.35;margin-bottom:6px;">
+          Les ressources demandées ci-dessous sont livrées au Hub depuis tes <b>Silos Offre</b> et <b>Relais en Réception</b> (et automatiquement exclues de l'Offre du Hub).
+        </div>
+        ${renderLogisticsSummary(e.id, {
+          showSend: false,
+          sendLabel: '',
+          recvLabel: 'Demande au Hub (Qté cible)',
+          sendItems: [],
+          recvItems: hubReqItems,
+          sendDir: 'offer',
+          recvDir: 'request',
+          toggleAction: 'hub-toggle-item',
+          getRecvLimit: k => getHubItemLimit(e, k),
+          maxCap: 5000,
+          limitKind: 'hub'
+        })}
+        ${hubReqItems.length > 0 ? `<div class="logi-limit-row" style="margin-top:4px;">
+          <span class="logi-limit-name" title="Les drones attendent qu'au moins ce nombre d'objets manque avant de livrer au Hub">Seuil déclenchement drone</span>
+          <div class="logi-qty-ctrl">
+            <button type="button" class="logi-step-btn" data-action="drone-batch-step" data-id="${e.id}" data-delta="-5" title="-5">−</button>
+            <input type="number" class="logi-qty-input" min="1" max="100" step="5" value="${minBatch}" data-limit-kind="drone-batch" data-id="${e.id}" title="Lot minimum avant d'envoyer un drone (1 à 100)" />
+            <button type="button" class="logi-step-btn" data-action="drone-batch-step" data-id="${e.id}" data-delta="5" title="+5">+</button>
+          </div>
+        </div>` : ''}
+        <button type="button" class="btn" style="width:100%;justify-content:space-between;font-size:11px;padding:5px 8px;margin-top:4px;" data-action="toggle-logi-picker" data-id="${e.id}">
+          <span>Demander des ressources (multi-sélection)</span>
+          <span style="color:#7cd2f5;">${pickerOpen ? 'Fermer ▴' : 'Ouvrir ▾'}</span>
+        </button>
+        ${pickerOpen ? `
+          <div style="margin-top:4px;">
+            ${renderMultiItemFilterGrid(filterItems, {
+              action: 'hub-toggle-item',
+              id: e.id,
+              dir: 'request',
+              activeList: hubReqItems,
+              otherList: []
+            })}
+          </div>
+        ` : ''}
       </div>`;
     }
     html += `<div>
@@ -1973,6 +2076,15 @@ export function initInspector(refreshHud, openCodexFn = null, openSpaceFn = null
       }
       return;
     }
+    if (action === 'hub-toggle-item') {
+      const ent = State.entities.get(Number(btn.dataset.id));
+      if (ent && ent.type === 'hub') {
+        toggleHubRequestItem(ent, btn.dataset.item);
+        SFX.play('click');
+        renderInspector();
+      }
+      return;
+    }
     if (action === 'orbital-toggle-item') {
       const ent = State.entities.get(Number(btn.dataset.id));
       if (ent && ent.type === 'orbital_hub') {
@@ -2066,6 +2178,34 @@ export function initInspector(refreshHud, openCodexFn = null, openSpaceFn = null
       }
       return;
     }
+    if (action === 'upgrade-entity') {
+      const ent = State.entities.get(Number(btn.dataset.id));
+      const target = btn.dataset.target;
+      if (ent && target && BUILDINGS[target]?.unlocked) {
+        if (Sim.placeGhost(target, ent.x, ent.y, ent.dir)) {
+          SFX.play('place');
+          toast(`Amélioration en ${BUILDINGS[target].name} planifiée.`);
+          renderInspector();
+        } else {
+          toast('Amélioration impossible (chantier déjà prévu ou obstacle).');
+        }
+      }
+      return;
+    }
+    if (action === 'upgrade-sorter') {
+      const s = State.sorters.get(Number(btn.dataset.id));
+      const target = btn.dataset.target;
+      if (s && target && BUILDINGS[target]?.unlocked) {
+        if (Sim.placeSorterGhost(target, s.fromX, s.fromY, s.toX, s.toY, s.filter || null)) {
+          SFX.play('place');
+          toast(`Amélioration en ${BUILDINGS[target].name} planifiée.`);
+          renderInspector();
+        } else {
+          toast('Amélioration impossible (chantier déjà prévu ou extrémité manquante).');
+        }
+      }
+      return;
+    }
     if (action === 'silo-cap-step') {
       const ent = State.entities.get(Number(btn.dataset.id));
       const delta = Number(btn.dataset.delta) || 0;
@@ -2081,7 +2221,7 @@ export function initInspector(refreshHud, openCodexFn = null, openSpaceFn = null
     if (action === 'drone-batch-step') {
       const ent = State.entities.get(Number(btn.dataset.id));
       const delta = Number(btn.dataset.delta) || 0;
-      if (ent && (ent.type === 'silo' || ent.type === 'orbital_hub')) {
+      if (ent && (ent.type === 'silo' || ent.type === 'orbital_hub' || ent.type === 'hub')) {
         const cur = getDroneMinBatch(ent, State.turboDrones ? 10 : 5);
         setDroneMinBatch(ent, cur + delta);
         SFX.play('click');
@@ -2098,6 +2238,11 @@ export function initInspector(refreshHud, openCodexFn = null, openSpaceFn = null
       if (ent && kind === 'silo' && ent.type === 'silo') {
         const cur = getSiloItemLimit(ent, item);
         setSiloItemLimit(ent, item, cur + delta, Sim.getSiloCap());
+        SFX.play('click');
+        renderInspector();
+      } else if (ent && kind === 'hub' && ent.type === 'hub') {
+        const cur = getHubItemLimit(ent, item);
+        setHubItemLimit(ent, item, cur + delta, 5000);
         SFX.play('click');
         renderInspector();
       } else if (ent && kind === 'orbital' && ent.type === 'orbital_hub') {
@@ -2332,9 +2477,11 @@ export function initInspector(refreshHud, openCodexFn = null, openSpaceFn = null
     const item = inp.dataset.item;
     if (kind === 'silo' && ent.type === 'silo') {
       setSiloItemLimit(ent, item, val, getEffectiveSiloCap(ent, Sim.getSiloCap()));
+    } else if (kind === 'hub' && ent.type === 'hub') {
+      setHubItemLimit(ent, item, val, 5000);
     } else if (kind === 'silo-cap' && ent.type === 'silo') {
       setSiloMaxCap(ent, val, Sim.getSiloCap());
-    } else if (kind === 'drone-batch' && (ent.type === 'silo' || ent.type === 'orbital_hub')) {
+    } else if (kind === 'drone-batch' && (ent.type === 'silo' || ent.type === 'orbital_hub' || ent.type === 'hub')) {
       setDroneMinBatch(ent, val);
     } else if (kind === 'orbital' && ent.type === 'orbital_hub') {
       setOrbitalItemLimit(ent, dir, item, val, BUILDINGS.orbital_hub?.capacity || 250);

@@ -1,11 +1,11 @@
-import { FIXED_DT } from '../data/constants.js?v=117';
-import { ITEMS } from '../data/items.js?v=117';
-import { BUILDINGS } from '../data/buildings.js?v=117';
-import { getBody, getSystem, getGalaxy, getGasGiants } from '../core/universeGen.js?v=117';
-import { State } from '../core/state.js?v=117';
-import { countInv, addInv, subInv } from './inventory.js?v=117';
-import { ensureOrbitalLogistics, getOrbitalItemLimit } from './entities.js?v=117';
-import { recordProd } from './prodStats.js?v=117';
+import { FIXED_DT } from '../data/constants.js?v=119';
+import { ITEMS } from '../data/items.js?v=119';
+import { BUILDINGS } from '../data/buildings.js?v=119';
+import { getBody, getSystem, getGalaxy, getGasGiants } from '../core/universeGen.js?v=119';
+import { State } from '../core/state.js?v=119';
+import { countInv, addInv, subInv } from './inventory.js?v=119';
+import { ensureOrbitalLogistics, getOrbitalItemLimit } from './entities.js?v=119';
+import { recordProd } from './prodStats.js?v=119';
 
 export const CARGO_FUEL_ITEMS = ['h2cell', 'biofuel', 'fuel', 'isotope', 'fusion_core', 'antimatter'];
 export const DEFAULT_BATCH_SIZE = 25;

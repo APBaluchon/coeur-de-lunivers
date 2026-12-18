@@ -1,7 +1,7 @@
-import { BUILDINGS } from '../data/buildings.js?v=117';
-import { State } from '../core/state.js?v=117';
-import { placeGhost, cancelGhost, getAt } from './entities.js?v=117';
-import { placeSorterGhost } from './sorters.js?v=117';
+import { BUILDINGS } from '../data/buildings.js?v=119';
+import { State } from '../core/state.js?v=119';
+import { placeGhost, cancelGhost, getAt } from './entities.js?v=119';
+import { placeSorterGhost } from './sorters.js?v=119';
 
 const MAX_HISTORY = 40;
 const undoByPlanet = new Map();

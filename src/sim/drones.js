@@ -1,16 +1,17 @@
-import { BUILDINGS } from '../data/buildings.js?v=117';
-import { State } from '../core/state.js?v=117';
+import { BUILDINGS } from '../data/buildings.js?v=119';
+import { State } from '../core/state.js?v=119';
 import {
   getHub, createEntity, removeEntity, cancelGhost,
   ensureSiloLogistics, getSiloItemLimit, getEffectiveSiloCap, getDroneMinBatch,
+  ensureHubLogistics, getHubItemLimit,
   ensureOrbitalLogistics, getOrbitalItemLimit
-} from './entities.js?v=117';
+} from './entities.js?v=119';
 import {
   addInv, subInv, countInv, getSiloCap,
   planBuildPickups, findNearestDeposit
-} from './inventory.js?v=117';
-import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=117';
-import { SFX } from '../audio/sfx.js?v=117';
+} from './inventory.js?v=119';
+import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=119';
+import { SFX } from '../audio/sfx.js?v=119';
 
 export function spawnDrones() {
   const hub = getHub();
@@ -166,6 +167,12 @@ export function updateDrones(dt) {
               const target = getOrbitalItemLimit(ent, 'recv', item);
               demands.push({ dst: ent, dstPool: 'outInv', item, target, cap: relayCap, kind: 'relay_recv' });
             }
+          } else if (ent.type === 'hub') {
+            const { request } = ensureHubLogistics(ent);
+            for (const item of request) {
+              const target = getHubItemLimit(ent, item);
+              demands.push({ dst: ent, dstPool: 'inv', item, target, cap: Infinity, kind: 'hub_req' });
+            }
           }
         }
 
@@ -201,13 +208,17 @@ export function updateDrones(dt) {
                 // Any non-requesting Silo with stock supplies a demanding Relais Orbital
                 srcPool = 'inv';
               }
-            } else if (off.type === 'orbital_hub' && kind === 'silo_req') {
-              // Relais Orbital in Reception supplies requesting Silos from its outInv
+            } else if (off.type === 'orbital_hub' && (kind === 'silo_req' || kind === 'hub_req')) {
+              // Relais Orbital in Reception supplies requesting Silos & Hub from its outInv
               const { recv } = ensureOrbitalLogistics(off);
               if (recv.includes(item)) srcPool = 'outInv';
-            } else if (off.type === 'hub' && off.hubOffer !== false && kind !== 'relay_recv') {
-              srcPool = 'inv';
-              prioBonus = 4; // Prefer local silos over Hub when equidistant
+            } else if (off.type === 'hub' && off.hubOffer !== false && kind !== 'relay_recv' && kind !== 'hub_req') {
+              // Anti ping-pong: never pull an item from Hub if Hub is actively requesting that same item
+              const { request: hubReqs } = ensureHubLogistics(off);
+              if (!hubReqs.includes(item)) {
+                srcPool = 'inv';
+                prioBonus = 4; // Prefer local silos over Hub when equidistant
+              }
             }
 
             if (!srcPool) continue;
