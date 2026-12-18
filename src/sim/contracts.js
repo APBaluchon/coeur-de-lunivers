@@ -1,11 +1,11 @@
-import { FIXED_DT } from '../data/constants.js?v=119';
-import { ITEMS } from '../data/items.js?v=119';
-import { RECIPES } from '../data/recipes.js?v=119';
-import { State } from '../core/state.js?v=119';
-import { getActivePlanet } from '../core/planets.js?v=119';
-import { getHub } from './entities.js?v=119';
-import { addInv, subInv } from './inventory.js?v=119';
-import { summarizeProdStats } from './prodStats.js?v=119';
+import { FIXED_DT } from '../data/constants.js?v=120';
+import { ITEMS } from '../data/items.js?v=120';
+import { RECIPES } from '../data/recipes.js?v=120';
+import { State } from '../core/state.js?v=120';
+import { getActivePlanet } from '../core/planets.js?v=120';
+import { getHub } from './entities.js?v=120';
+import { addInv, subInv } from './inventory.js?v=120';
+import { summarizeProdStats } from './prodStats.js?v=120';
 
 const CONTRACT_POOLS = [
   // Tier 1 (Early game)

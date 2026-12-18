@@ -1,17 +1,17 @@
-import { BUILDINGS } from '../data/buildings.js?v=119';
-import { State } from '../core/state.js?v=119';
+import { BUILDINGS } from '../data/buildings.js?v=120';
+import { State } from '../core/state.js?v=120';
 import {
   getHub, createEntity, removeEntity, cancelGhost,
   ensureSiloLogistics, getSiloItemLimit, getEffectiveSiloCap, getDroneMinBatch,
   ensureHubLogistics, getHubItemLimit,
   ensureOrbitalLogistics, getOrbitalItemLimit
-} from './entities.js?v=119';
+} from './entities.js?v=120';
 import {
   addInv, subInv, countInv, getSiloCap,
   planBuildPickups, findNearestDeposit
-} from './inventory.js?v=119';
-import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=119';
-import { SFX } from '../audio/sfx.js?v=119';
+} from './inventory.js?v=120';
+import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=120';
+import { SFX } from '../audio/sfx.js?v=120';
 
 export function spawnDrones() {
   const hub = getHub();
@@ -158,14 +158,12 @@ export function updateDrones(dt) {
               demands.push({ dst: ent, dstPool: 'inv', item, target, cap: effCap, kind: 'silo_req' });
             }
           } else if (ent.type === 'orbital_hub') {
-            const { send, recv } = ensureOrbitalLogistics(ent);
-            for (const item of send) {
+            const { config, localDemand } = ensureOrbitalLogistics(ent);
+            for (const item of localDemand) {
+              const cfg = config[item];
               const target = getOrbitalItemLimit(ent, 'send', item);
-              demands.push({ dst: ent, dstPool: 'inv', item, target, cap: relayCap, kind: 'relay_send' });
-            }
-            for (const item of recv) {
-              const target = getOrbitalItemLimit(ent, 'recv', item);
-              demands.push({ dst: ent, dstPool: 'outInv', item, target, cap: relayCap, kind: 'relay_recv' });
+              const dstPool = cfg?.orbital === 'offer' ? 'inv' : 'outInv';
+              demands.push({ dst: ent, dstPool, item, target, cap: relayCap, kind: 'relay_local_req' });
             }
           } else if (ent.type === 'hub') {
             const { request } = ensureHubLogistics(ent);
@@ -204,15 +202,20 @@ export function updateDrones(dt) {
               if (offer.includes(item)) {
                 srcPool = 'inv';
                 prioBonus = -12; // Prefer explicit Offer silos
-              } else if (kind === 'relay_send' || kind === 'relay_recv') {
-                // Any non-requesting Silo with stock supplies a demanding Relais Orbital
+              } else if (kind === 'relay_local_req') {
+                // Any non-requesting Silo with stock supplies a locally demanding Relais Orbital
                 srcPool = 'inv';
               }
-            } else if (off.type === 'orbital_hub' && (kind === 'silo_req' || kind === 'hub_req')) {
-              // Relais Orbital in Reception supplies requesting Silos & Hub from its outInv
-              const { recv } = ensureOrbitalLogistics(off);
-              if (recv.includes(item)) srcPool = 'outInv';
-            } else if (off.type === 'hub' && off.hubOffer !== false && kind !== 'relay_recv' && kind !== 'hub_req') {
+            } else if (off.type === 'orbital_hub') {
+              // Relais Orbital with local === 'offer' supplies requesting Silos, Hub, or other local-demand Relays
+              const { localOffer, localDemand } = ensureOrbitalLogistics(off);
+              if (localDemand.includes(item)) continue;
+              if (localOffer.includes(item)) {
+                if ((off.outInv?.[item] || 0) >= minPickup) srcPool = 'outInv';
+                else if ((off.inv?.[item] || 0) >= minPickup) srcPool = 'inv';
+                prioBonus = -8;
+              }
+            } else if (off.type === 'hub' && off.hubOffer !== false && kind !== 'hub_req') {
               // Anti ping-pong: never pull an item from Hub if Hub is actively requesting that same item
               const { request: hubReqs } = ensureHubLogistics(off);
               if (!hubReqs.includes(item)) {

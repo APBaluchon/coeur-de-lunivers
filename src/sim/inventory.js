@@ -1,7 +1,7 @@
-import { BUILDINGS, isBeltType, isFurnaceType, isCrafterType } from '../data/buildings.js?v=119';
-import { RECIPES } from '../data/recipes.js?v=119';
-import { State } from '../core/state.js?v=119';
-import { ensureOrbitalLogistics, getEffectiveSiloCap } from './entities.js?v=119';
+import { BUILDINGS, isBeltType, isFurnaceType, isCrafterType } from '../data/buildings.js?v=120';
+import { RECIPES } from '../data/recipes.js?v=120';
+import { State } from '../core/state.js?v=120';
+import { ensureOrbitalLogistics, getEffectiveSiloCap } from './entities.js?v=120';
 
 export function countInv(inv) {
   let s = 0;
@@ -151,8 +151,8 @@ export function canInsert(ent, item, fromDir) {
     const maxCargos = def?.maxCargos || 10;
     const fuelCap = def?.fuelCap || 60;
     const cap = def?.capacity || 250;
-    const { send } = ensureOrbitalLogistics(ent);
-    const exportsItem = send.includes(item);
+    const { send, localOffer } = ensureOrbitalLogistics(ent);
+    const exportsItem = send.includes(item) || localOffer.includes(item);
     if (item === 'cargo_ship') {
       if ((ent.cargoCount || 0) < maxCargos) return true;
       return exportsItem && countInv(ent.inv) < cap;
@@ -224,8 +224,8 @@ export function insert(ent, item, fromDir) {
     if (isFuel) {
       if (!ent.fuelInv) ent.fuelInv = {};
       const fuelHave = countInv(ent.fuelInv);
-      const { send } = ensureOrbitalLogistics(ent);
-      const exportsItem = send.includes(item);
+      const { send, localOffer } = ensureOrbitalLogistics(ent);
+      const exportsItem = send.includes(item) || localOffer.includes(item);
       if (!exportsItem || fuelHave < 12) {
         if (fuelHave < fuelCap) {
           addInv(ent.fuelInv, item, 1);

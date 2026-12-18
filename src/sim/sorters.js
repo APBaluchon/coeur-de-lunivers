@@ -1,13 +1,13 @@
-import { AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=119';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=119';
-import { BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=119';
-import { RECIPES } from '../data/recipes.js?v=119';
-import { keyXY } from '../core/math.js?v=119';
-import { State } from '../core/state.js?v=119';
-import { getAt, ensureOrbitalLogistics } from './entities.js?v=119';
-import { canInsert, insert, extract, listExtractableItems } from './inventory.js?v=119';
-import { collectBeltLineEntities } from './manual.js?v=119';
-import { recordHistoryOp } from './history.js?v=119';
+import { AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=120';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=120';
+import { BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=120';
+import { RECIPES } from '../data/recipes.js?v=120';
+import { keyXY } from '../core/math.js?v=120';
+import { State } from '../core/state.js?v=120';
+import { getAt, ensureOrbitalLogistics } from './entities.js?v=120';
+import { canInsert, insert, extract, listExtractableItems } from './inventory.js?v=120';
+import { collectBeltLineEntities } from './manual.js?v=120';
+import { recordHistoryOp } from './history.js?v=120';
 
 export const MAX_SORTER_LEN = 3;
 
@@ -225,8 +225,9 @@ export function getSourceCandidateItems(fromX, fromY, toX, toY) {
         if (q > 0) addCand(k, q);
       }
     } else if (src.type === 'orbital_hub') {
-      const { recv } = ensureOrbitalLogistics(src);
+      const { recv, localDemand } = ensureOrbitalLogistics(src);
       for (const k of recv) addCand(k, src.outInv?.[k] || 0);
+      for (const k of localDemand) addCand(k, src.outInv?.[k] || 0);
       for (const [k, q] of Object.entries(src.outInv || {})) {
         if (q > 0) addCand(k, q);
       }
@@ -262,8 +263,9 @@ export function getSourceCandidateItems(fromX, fromY, toX, toY) {
       wanted.add('c');
       if (RECIPES.r_coke?.unlocked) wanted.add('coke');
     } else if (dst.type === 'orbital_hub') {
-      const { send } = ensureOrbitalLogistics(dst);
+      const { send, localOffer } = ensureOrbitalLogistics(dst);
       for (const k of send) wanted.add(k);
+      for (const k of localOffer) wanted.add(k);
       wanted.add('h2cell');
       wanted.add('fuel');
       wanted.add('isotope');

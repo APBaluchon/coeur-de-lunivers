@@ -1,22 +1,22 @@
-import { WORLD_R } from '../data/constants.js?v=119';
-import { isLiquidResource } from '../data/items.js?v=119';
-import { BUILDINGS, isSorterType, isMinerType, isAssemblerType } from '../data/buildings.js?v=119';
-import { RECIPES } from '../data/recipes.js?v=119';
-import { syncUnlocksFromTech } from '../data/techTree.js?v=119';
-import { BIOMES } from '../data/universe.js?v=119';
-import { keyXY } from './math.js?v=119';
-import { State, resetState, applyDifficultyPreset } from './state.js?v=119';
-import { generateUniverse, getBody, getSystem } from './universeGen.js?v=119';
+import { WORLD_R } from '../data/constants.js?v=120';
+import { isLiquidResource } from '../data/items.js?v=120';
+import { BUILDINGS, isSorterType, isMinerType, isAssemblerType } from '../data/buildings.js?v=120';
+import { RECIPES } from '../data/recipes.js?v=120';
+import { syncUnlocksFromTech } from '../data/techTree.js?v=120';
+import { BIOMES } from '../data/universe.js?v=120';
+import { keyXY } from './math.js?v=120';
+import { State, resetState, applyDifficultyPreset } from './state.js?v=120';
+import { generateUniverse, getBody, getSystem } from './universeGen.js?v=120';
 import {
   getActivePlanet, bindPlanetToState, syncStateBackToPlanet, expandPlanetOuterOres
-} from './planets.js?v=119';
-import { spawnDrones } from '../sim/drones.js?v=119';
-import { addInv } from '../sim/inventory.js?v=119';
-import { createInitialWeather } from './weather.js?v=119';
-import { createProdStats } from '../sim/prodStats.js?v=119';
-import { serializeZones, deserializeZones } from '../sim/zones.js?v=119';
-import { clearAllHistory } from '../sim/history.js?v=119';
-import { ensurePlanetAnomalies } from '../sim/anomalies.js?v=119';
+} from './planets.js?v=120';
+import { spawnDrones } from '../sim/drones.js?v=120';
+import { addInv } from '../sim/inventory.js?v=120';
+import { createInitialWeather } from './weather.js?v=120';
+import { createProdStats } from '../sim/prodStats.js?v=120';
+import { serializeZones, deserializeZones } from '../sim/zones.js?v=120';
+import { clearAllHistory } from '../sim/history.js?v=120';
+import { ensurePlanetAnomalies } from '../sim/anomalies.js?v=120';
 
 function serializePlanet(p) {
   return {

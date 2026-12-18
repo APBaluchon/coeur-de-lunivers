@@ -1,9 +1,9 @@
-import { FIXED_DT } from '../data/constants.js?v=119';
-import { ITEMS } from '../data/items.js?v=119';
-import { RECIPES } from '../data/recipes.js?v=119';
-import { State } from '../core/state.js?v=119';
-import { getActivePlanet } from '../core/planets.js?v=119';
-import { summarizeProdStats } from './prodStats.js?v=119';
+import { FIXED_DT } from '../data/constants.js?v=120';
+import { ITEMS } from '../data/items.js?v=120';
+import { RECIPES } from '../data/recipes.js?v=120';
+import { State } from '../core/state.js?v=120';
+import { getActivePlanet } from '../core/planets.js?v=120';
+import { summarizeProdStats } from './prodStats.js?v=120';
 
 const METAL_IDS = new Set([
   'fe_p', 'cu_p', 'steel', 'si_ing', 'alloy', 'coke', 'graphene', 'quartz', 'diamond'

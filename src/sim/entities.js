@@ -1,13 +1,13 @@
-import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=119';
-import { isLiquidResource } from '../data/items.js?v=119';
+import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=120';
+import { isLiquidResource } from '../data/items.js?v=120';
 import {
   BUILDINGS, getFamily,
   isBeltType, isSorterType, isMinerType, isPumpType, isFurnaceType, isAssemblerType, isChemPlantType
-} from '../data/buildings.js?v=119';
-import { keyXY } from '../core/math.js?v=119';
-import { State } from '../core/state.js?v=119';
-import { recordHistoryOp } from './history.js?v=119';
-import { findAnomalyAt } from './anomalies.js?v=119';
+} from '../data/buildings.js?v=120';
+import { keyXY } from '../core/math.js?v=120';
+import { State } from '../core/state.js?v=120';
+import { recordHistoryOp } from './history.js?v=120';
+import { findAnomalyAt } from './anomalies.js?v=120';
 
 let onEntityRemovedHandler = null;
 
@@ -406,57 +406,155 @@ export function toggleHubRequestItem(e, itemId) {
 }
 
 /**
- * Ensures a Relais Orbital has multi-item send/recv arrays, migrating legacy single-item saves.
+ * Ensures a Relais Orbital has per-item Local (Planète) & Orbital (Espace) modes,
+ * migrating legacy orbitalSendItems / orbitalRecvItems / orbitalItem saves cleanly.
+ * Each item in e.orbitalConfig[itemId] has:
+ *   { local: 'storage'|'offer'|'demand', orbital: 'storage'|'offer'|'demand', limit: number }
  */
 export function ensureOrbitalLogistics(e) {
-  if (!e || e.type !== 'orbital_hub') return { send: [], recv: [], sendLimits: {}, recvLimits: {} };
-  if (!Array.isArray(e.orbitalSendItems)) {
-    e.orbitalSendItems = (e.orbitalMode !== 'recv' && e.orbitalItem) ? [e.orbitalItem] : [];
+  if (!e || e.type !== 'orbital_hub') {
+    return { config: {}, items: [], send: [], recv: [], localOffer: [], localDemand: [], sendLimits: {}, recvLimits: {} };
   }
-  if (!Array.isArray(e.orbitalRecvItems)) {
-    e.orbitalRecvItems = (e.orbitalMode === 'recv' && e.orbitalItem) ? [e.orbitalItem] : [];
+  const defLimit = Math.max((e.orbitalBatch || 25) * 2, 50);
+
+  if (!e.orbitalConfig || typeof e.orbitalConfig !== 'object') {
+    e.orbitalConfig = {};
+    const legacySend = Array.isArray(e.orbitalSendItems)
+      ? e.orbitalSendItems
+      : (e.orbitalMode !== 'recv' && e.orbitalItem ? [e.orbitalItem] : []);
+    const legacyRecv = Array.isArray(e.orbitalRecvItems)
+      ? e.orbitalRecvItems
+      : (e.orbitalMode === 'recv' && e.orbitalItem ? [e.orbitalItem] : []);
+    for (const k of legacySend) {
+      if (!k) continue;
+      const lim = Number(e.orbitalSendLimits?.[k]);
+      e.orbitalConfig[k] = {
+        local: 'demand',
+        orbital: 'offer',
+        limit: Number.isFinite(lim) && lim >= 1 ? Math.round(lim) : defLimit
+      };
+    }
+    for (const k of legacyRecv) {
+      if (!k) continue;
+      const lim = Number(e.orbitalRecvLimits?.[k]);
+      e.orbitalConfig[k] = {
+        local: 'offer',
+        orbital: 'demand',
+        limit: Number.isFinite(lim) && lim >= 1 ? Math.round(lim) : defLimit
+      };
+    }
   }
-  if (!e.orbitalSendLimits || typeof e.orbitalSendLimits !== 'object') e.orbitalSendLimits = {};
-  if (!e.orbitalRecvLimits || typeof e.orbitalRecvLimits !== 'object') e.orbitalRecvLimits = {};
-  const hasSend = e.orbitalSendItems.length > 0;
-  const hasRecv = e.orbitalRecvItems.length > 0;
+
+  const validMode = m => (m === 'offer' || m === 'demand' ? m : 'storage');
+  const send = [];
+  const recv = [];
+  const localOffer = [];
+  const localDemand = [];
+  const sendLimits = {};
+  const recvLimits = {};
+  const items = Object.keys(e.orbitalConfig);
+
+  for (const k of items) {
+    const cfg = e.orbitalConfig[k];
+    if (!cfg || typeof cfg !== 'object') {
+      delete e.orbitalConfig[k];
+      continue;
+    }
+    cfg.local = validMode(cfg.local);
+    cfg.orbital = validMode(cfg.orbital);
+    cfg.limit = Number.isFinite(Number(cfg.limit)) && Number(cfg.limit) >= 1 ? Math.round(Number(cfg.limit)) : defLimit;
+    if (cfg.orbital === 'offer') {
+      send.push(k);
+      sendLimits[k] = cfg.limit;
+    } else if (cfg.orbital === 'demand') {
+      recv.push(k);
+      recvLimits[k] = cfg.limit;
+    }
+    if (cfg.local === 'offer') localOffer.push(k);
+    else if (cfg.local === 'demand') localDemand.push(k);
+  }
+
+  e.orbitalSendItems = send;
+  e.orbitalRecvItems = recv;
+  e.orbitalSendLimits = sendLimits;
+  e.orbitalRecvLimits = recvLimits;
+  const hasSend = send.length > 0;
+  const hasRecv = recv.length > 0;
   e.orbitalMode = hasSend && hasRecv ? 'both' : hasRecv ? 'recv' : hasSend ? 'send' : 'idle';
+
   return {
-    send: e.orbitalSendItems,
-    recv: e.orbitalRecvItems,
-    sendLimits: e.orbitalSendLimits,
-    recvLimits: e.orbitalRecvLimits
+    config: e.orbitalConfig,
+    items: Object.keys(e.orbitalConfig),
+    send,
+    recv,
+    localOffer,
+    localDemand,
+    sendLimits,
+    recvLimits
   };
 }
 
 export function getOrbitalItemLimit(e, dir, itemId) {
   if (!e) return 50;
-  const { sendLimits, recvLimits } = ensureOrbitalLogistics(e);
-  const map = dir === 'recv' ? recvLimits : sendLimits;
-  const v = Number(map[itemId]);
-  const def = Math.max((e.orbitalBatch || 25) * 2, 50);
-  return Number.isFinite(v) && v >= 1 ? Math.round(v) : def;
+  const { config } = ensureOrbitalLogistics(e);
+  const cfg = config[itemId];
+  if (cfg && Number.isFinite(cfg.limit) && cfg.limit >= 1) return Math.round(cfg.limit);
+  return Math.max((e.orbitalBatch || 25) * 2, 50);
 }
 
 export function setOrbitalItemLimit(e, dir, itemId, qty, maxCap = 250) {
   if (!e || e.type !== 'orbital_hub' || !itemId) return;
-  const { sendLimits, recvLimits } = ensureOrbitalLogistics(e);
-  const map = dir === 'recv' ? recvLimits : sendLimits;
-  map[itemId] = Math.max(1, Math.min(maxCap, Math.round(Number(qty) || 1)));
+  const { config } = ensureOrbitalLogistics(e);
+  const n = Math.max(1, Math.min(maxCap, Math.round(Number(qty) || 1)));
+  if (!config[itemId]) {
+    config[itemId] = {
+      local: dir === 'recv' ? 'offer' : 'demand',
+      orbital: dir === 'recv' ? 'demand' : 'offer',
+      limit: n
+    };
+  } else {
+    config[itemId].limit = n;
+  }
+  ensureOrbitalLogistics(e);
+}
+
+export function setOrbitalItemMode(e, itemId, scope, mode) {
+  if (!e || e.type !== 'orbital_hub' || !itemId) return;
+  const { config } = ensureOrbitalLogistics(e);
+  const clean = (mode === 'offer' || mode === 'demand') ? mode : 'storage';
+  if (!config[itemId]) {
+    config[itemId] = {
+      local: 'storage',
+      orbital: 'storage',
+      limit: Math.max((e.orbitalBatch || 25) * 2, 50)
+    };
+  }
+  if (scope === 'local') config[itemId].local = clean;
+  else if (scope === 'orbital') config[itemId].orbital = clean;
+  ensureOrbitalLogistics(e);
+}
+
+export function removeOrbitalItem(e, itemId) {
+  if (!e || e.type !== 'orbital_hub' || !itemId) return;
+  const { config } = ensureOrbitalLogistics(e);
+  delete config[itemId];
+  ensureOrbitalLogistics(e);
 }
 
 export function toggleOrbitalItem(e, dir, itemId) {
   if (!e || e.type !== 'orbital_hub' || !itemId) return;
-  const { send, recv } = ensureOrbitalLogistics(e);
-  const target = dir === 'send' ? send : recv;
-  const other = dir === 'send' ? recv : send;
-  const idx = target.indexOf(itemId);
-  if (idx >= 0) {
-    target.splice(idx, 1);
+  const { config } = ensureOrbitalLogistics(e);
+  if (config[itemId]) {
+    delete config[itemId];
   } else {
-    target.push(itemId);
-    const oIdx = other.indexOf(itemId);
-    if (oIdx >= 0) other.splice(oIdx, 1);
+    const defLimit = Math.max((e.orbitalBatch || 25) * 2, 50);
+    if (dir === 'recv' || dir === 'import') {
+      config[itemId] = { local: 'offer', orbital: 'demand', limit: defLimit };
+    } else if (dir === 'local') {
+      config[itemId] = { local: 'offer', orbital: 'storage', limit: defLimit };
+    } else {
+      config[itemId] = { local: 'demand', orbital: 'offer', limit: defLimit };
+    }
   }
   ensureOrbitalLogistics(e);
 }

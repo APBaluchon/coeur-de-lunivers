@@ -1,41 +1,41 @@
-import { DIR_NAME, DX, DY } from '../data/constants.js?v=119';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=119';
+import { DIR_NAME, DX, DY } from '../data/constants.js?v=120';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=120';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=119';
-import { RECIPES } from '../data/recipes.js?v=119';
-import { keyXY } from '../core/math.js?v=119';
-import { State } from '../core/state.js?v=119';
-import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=119';
-import { getBody } from '../core/universeGen.js?v=119';
+} from '../data/buildings.js?v=120';
+import { RECIPES } from '../data/recipes.js?v=120';
+import { keyXY } from '../core/math.js?v=120';
+import { State } from '../core/state.js?v=120';
+import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=120';
+import { getBody } from '../core/universeGen.js?v=120';
 import {
   CARGO_FUEL_ITEMS, BATCH_CHOICES, countBusyCargos
-} from '../sim/spaceLogistics.js?v=119';
-import { Sim } from '../sim/simulation.js?v=119';
+} from '../sim/spaceLogistics.js?v=120';
+import { Sim } from '../sim/simulation.js?v=120';
 import {
   getSplitterPorts, ensureSiloLogistics, toggleSiloItem, getSiloItemLimit, setSiloItemLimit,
   ensureHubLogistics, toggleHubRequestItem, getHubItemLimit, setHubItemLimit,
   getEffectiveSiloCap, setSiloMaxCap, getDroneMinBatch, setDroneMinBatch,
-  ensureOrbitalLogistics, toggleOrbitalItem, getOrbitalItemLimit, setOrbitalItemLimit
-} from '../sim/entities.js?v=119';
-import { listExtractableItems } from '../sim/inventory.js?v=119';
-import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=119';
+  ensureOrbitalLogistics, toggleOrbitalItem, setOrbitalItemMode, removeOrbitalItem, getOrbitalItemLimit, setOrbitalItemLimit
+} from '../sim/entities.js?v=120';
+import { listExtractableItems } from '../sim/inventory.js?v=120';
+import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=120';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate, formatNum
-} from '../sim/metrics.js?v=119';
-import { getEntityDiagnostics } from '../sim/diagnostics.js?v=119';
-import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=119';
+} from '../sim/metrics.js?v=120';
+import { getEntityDiagnostics } from '../sim/diagnostics.js?v=120';
+import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=120';
 import {
   ANOMALY_DEFS, ensurePlanetAnomalies, getAnomalyActivationState, activateAnomaly
-} from '../sim/anomalies.js?v=119';
-import { getEntityMaxHp } from '../sim/raids.js?v=119';
-import { copySelectionToBlueprint } from '../sim/blueprints.js?v=119';
-import { SFX } from '../audio/sfx.js?v=119';
-import { Atlas } from '../render/atlas.js?v=119';
-import { toast, syncButtons, setCat, setTool } from './hud.js?v=119';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=119';
-import { triggerTutorial } from './tutorials.js?v=119';
-import { morphInnerHtml } from './domMorph.js?v=119';
+} from '../sim/anomalies.js?v=120';
+import { getEntityMaxHp } from '../sim/raids.js?v=120';
+import { copySelectionToBlueprint } from '../sim/blueprints.js?v=120';
+import { SFX } from '../audio/sfx.js?v=120';
+import { Atlas } from '../render/atlas.js?v=120';
+import { toast, syncButtons, setCat, setTool } from './hud.js?v=120';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=120';
+import { triggerTutorial } from './tutorials.js?v=120';
+import { morphInnerHtml } from './domMorph.js?v=120';
 
 let onHudRefresh = null;
 let onOpenCodex = null;
@@ -1240,7 +1240,7 @@ export function renderInspector() {
       </div>`;
     }
   } else if (fam === 'orbital_hub') {
-    const { send: sendItems, recv: recvItems } = ensureOrbitalLogistics(e);
+    const { config: orbCfg, items: orbItems, send: sendItems, recv: recvItems } = ensureOrbitalLogistics(e);
     const cap = def.capacity || 250;
     const maxCargos = def.maxCargos || 10;
     const fuelCap = def.fuelCap || 60;
@@ -1254,9 +1254,9 @@ export function renderInspector() {
     const hub = Sim.getHub();
     const hubCargos = hub?.inv?.cargo_ship || 0;
     const hubFuels = CARGO_FUEL_ITEMS.reduce((acc, k) => acc + (hub?.inv?.[k] || 0), 0);
-    const filterItems = getDiscoveredItems([...sendItems, ...recvItems]);
-    const activeTab = logisticsTabByEnt.get(e.id) || (recvItems.length > 0 && sendItems.length === 0 ? 'recv' : 'send');
-    const pickerOpen = logisticsPickerOpenForId === e.id || (sendItems.length === 0 && recvItems.length === 0);
+    const filterItems = getDiscoveredItems(orbItems);
+    const activeTab = logisticsTabByEnt.get(e.id) || (recvItems.length >= sendItems.length ? 'recv' : 'send');
+    const pickerOpen = logisticsPickerOpenForId === e.id || orbItems.length === 0;
     const scopeTxt = State.unlockedTech.j7
       ? 'Univers (Intergalactique)'
       : State.unlockedTech.j4
@@ -1264,22 +1264,45 @@ export function renderInspector() {
         : 'Système Solaire (Galaxie à J4)';
     const myFlights = (State.spaceFlights || []).filter(f => f.homeEntId === e.id || f.dstEntId === e.id || f.srcEntId === e.id);
 
+    const orbItemsHtml = orbItems.length
+      ? `<div class="logi-limit-list">${orbItems.map(k => {
+          const it = ITEMS[k];
+          const cfg = orbCfg[k];
+          if (!it || !cfg) return '';
+          return `<div class="orb-item-cfg">
+            <div class="logi-limit-row" data-item-tip="${k}">
+              <span class="logi-limit-left">${renderItemIcon(k, 16)}<span class="logi-limit-name">${it.name}</span></span>
+              <div class="logi-qty-ctrl">
+                <button type="button" class="logi-step-btn" data-action="logi-limit-step" data-kind="orbital" data-id="${e.id}" data-dir="send" data-item="${k}" data-delta="-10" title="-10">−</button>
+                <input type="number" class="logi-qty-input" min="1" max="${cap}" step="10" value="${cfg.limit}" data-limit-kind="orbital" data-id="${e.id}" data-dir="send" data-item="${k}" title="Stock cible (1 à ${cap})" />
+                <button type="button" class="logi-step-btn" data-action="logi-limit-step" data-kind="orbital" data-id="${e.id}" data-dir="send" data-item="${k}" data-delta="10" title="+10">+</button>
+                <button type="button" class="logi-rm-btn" data-action="orbital-remove-item" data-id="${e.id}" data-item="${k}" title="Retirer ${it.name}">×</button>
+              </div>
+            </div>
+            <div class="orb-mode-row">
+              <span class="orb-scope-lbl" title="Mode avec tes Drones locaux sur cette planète">Planète</span>
+              <div class="orb-mode-grp">
+                <button type="button" class="orb-mbtn ${cfg.local === 'storage' ? 'act-st' : ''}" data-action="orbital-set-mode" data-id="${e.id}" data-item="${k}" data-scope="local" data-mode="storage" title="Stockage passif (drones locaux inactifs)">Stock</button>
+                <button type="button" class="orb-mbtn ${cfg.local === 'demand' ? 'act-dem' : ''}" data-action="orbital-set-mode" data-id="${e.id}" data-item="${k}" data-scope="local" data-mode="demand" title="Les drones locaux amènent cette ressource ici">Demande</button>
+                <button type="button" class="orb-mbtn ${cfg.local === 'offer' ? 'act-off' : ''}" data-action="orbital-set-mode" data-id="${e.id}" data-item="${k}" data-scope="local" data-mode="offer" title="Les drones locaux distribuent cette ressource vers tes Silos & Hub">Offre</button>
+              </div>
+            </div>
+            <div class="orb-mode-row">
+              <span class="orb-scope-lbl" title="Mode avec les Cargos spatiaux vers les autres planètes">Espace</span>
+              <div class="orb-mode-grp">
+                <button type="button" class="orb-mbtn ${cfg.orbital === 'storage' ? 'act-st' : ''}" data-action="orbital-set-mode" data-id="${e.id}" data-item="${k}" data-scope="orbital" data-mode="storage" title="Pas d'échange spatial pour cette ressource">Stock</button>
+                <button type="button" class="orb-mbtn ${cfg.orbital === 'demand' ? 'act-dem' : ''}" data-action="orbital-set-mode" data-id="${e.id}" data-item="${k}" data-scope="orbital" data-mode="demand" title="Importer depuis une autre planète ou géante gazeuse">Demande</button>
+                <button type="button" class="orb-mbtn ${cfg.orbital === 'offer' ? 'act-off' : ''}" data-action="orbital-set-mode" data-id="${e.id}" data-item="${k}" data-scope="orbital" data-mode="offer" title="Exporter vers les autres planètes">Offre</button>
+              </div>
+            </div>
+          </div>`;
+        }).join('')}</div>`
+      : `<div style="font-size:11px;color:var(--text-2);line-height:1.35;">Aucune ressource configurée. Ajoute une ressource ci-dessous puis règle indépendamment son mode <b>Planète</b> (drones) et <b>Espace</b> (cargos).</div>`;
+
     html += `<div class="insp-card">
-      <div class="section-lbl"><span>Flux Orbital (Envoi & Réception)</span><span class="section-hint" style="color:${e.active ? 'var(--ok)' : 'var(--warn)'}">${e.orbitalStatus || 'Prêt'}</span></div>
-      ${renderLogisticsSummary(e.id, {
-        sendLabel: 'Envoi (Export · Stock cible)',
-        recvLabel: 'Réception (Demande · Stock cible)',
-        sendItems,
-        recvItems,
-        sendDir: 'send',
-        recvDir: 'recv',
-        toggleAction: 'orbital-toggle-item',
-        getSendLimit: k => getOrbitalItemLimit(e, 'send', k),
-        getRecvLimit: k => getOrbitalItemLimit(e, 'recv', k),
-        maxCap: cap,
-        limitKind: 'orbital'
-      })}
-      <div style="display:flex;align-items:center;gap:5px;margin-top:2px;">
+      <div class="section-lbl"><span>Flux Planète &amp; Espace</span><span class="section-hint" style="color:${e.active ? 'var(--ok)' : 'var(--warn)'}">${e.orbitalStatus || 'Prêt'}</span></div>
+      ${orbItemsHtml}
+      <div style="display:flex;align-items:center;gap:5px;margin-top:4px;">
         <span style="font-size:11px;color:var(--text-2);white-space:nowrap;">Lot / cargo :</span>
         ${BATCH_CHOICES.map(b =>
           `<button type="button" class="btn ${curBatch === b ? 'active' : ''}" style="flex:1;justify-content:center;font-size:11px;padding:3px 5px;" data-action="orbital-batch" data-id="${e.id}" data-batch="${b}">${b}</button>`
@@ -1293,21 +1316,21 @@ export function renderInspector() {
           <button type="button" class="logi-step-btn" data-action="drone-batch-step" data-id="${e.id}" data-delta="5" title="+5">+</button>
         </div>
       </div>
-      <button type="button" class="btn" style="width:100%;justify-content:space-between;font-size:11px;padding:5px 8px;margin-top:2px;" data-action="toggle-logi-picker" data-id="${e.id}">
-        <span>Configurer les ressources (multi-sélection)</span>
+      <button type="button" class="btn" style="width:100%;justify-content:space-between;font-size:11px;padding:5px 8px;margin-top:4px;" data-action="toggle-logi-picker" data-id="${e.id}">
+        <span>Ajouter des ressources (${orbItems.length})</span>
         <span style="color:#7cd2f5;">${pickerOpen ? 'Fermer ▴' : 'Ouvrir ▾'}</span>
       </button>
       ${pickerOpen ? `
         <div style="display:flex;gap:5px;margin-top:4px;">
-          <button type="button" class="btn ${activeTab === 'send' ? 'active' : ''}" style="flex:1;justify-content:center;font-size:11px;" data-action="logi-tab" data-id="${e.id}" data-tab="send">Envoi (${sendItems.length})</button>
-          <button type="button" class="btn ${activeTab === 'recv' ? 'active' : ''}" style="flex:1;justify-content:center;font-size:11px;" data-action="logi-tab" data-id="${e.id}" data-tab="recv">Réception (${recvItems.length})</button>
+          <button type="button" class="btn ${activeTab === 'recv' ? 'active' : ''}" style="flex:1;justify-content:center;font-size:10.5px;" data-action="logi-tab" data-id="${e.id}" data-tab="recv" title="Pré-réglage : Espace Demande + Planète Offre">Import Espace → Planète</button>
+          <button type="button" class="btn ${activeTab === 'send' ? 'active' : ''}" style="flex:1;justify-content:center;font-size:10.5px;" data-action="logi-tab" data-id="${e.id}" data-tab="send" title="Pré-réglage : Planète Demande + Espace Offre">Export Planète → Espace</button>
         </div>
         ${renderMultiItemFilterGrid(filterItems, {
           action: 'orbital-toggle-item',
           id: e.id,
           dir: activeTab,
-          activeList: activeTab === 'send' ? sendItems : recvItems,
-          otherList: activeTab === 'send' ? recvItems : sendItems
+          activeList: orbItems,
+          otherList: []
         })}
       ` : ''}
     </div>`;
@@ -2089,6 +2112,24 @@ export function initInspector(refreshHud, openCodexFn = null, openSpaceFn = null
       const ent = State.entities.get(Number(btn.dataset.id));
       if (ent && ent.type === 'orbital_hub') {
         toggleOrbitalItem(ent, btn.dataset.dir === 'recv' ? 'recv' : 'send', btn.dataset.item);
+        SFX.play('click');
+        renderInspector();
+      }
+      return;
+    }
+    if (action === 'orbital-set-mode') {
+      const ent = State.entities.get(Number(btn.dataset.id));
+      if (ent && ent.type === 'orbital_hub') {
+        setOrbitalItemMode(ent, btn.dataset.item, btn.dataset.scope, btn.dataset.mode);
+        SFX.play('click');
+        renderInspector();
+      }
+      return;
+    }
+    if (action === 'orbital-remove-item') {
+      const ent = State.entities.get(Number(btn.dataset.id));
+      if (ent && ent.type === 'orbital_hub') {
+        removeOrbitalItem(ent, btn.dataset.item);
         SFX.play('click');
         renderInspector();
       }
