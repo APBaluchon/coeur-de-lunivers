@@ -1,10 +1,10 @@
-import { State, DIFFICULTY_PRESETS } from '../core/state.js?v=116';
-import { SaveSys } from '../core/saveSystem.js?v=116';
-import { generateWorld } from '../core/worldGen.js?v=116';
-import { Cam } from '../render/camera.js?v=116';
-import { closeModals, renderDock, syncButtons, toast } from './hud.js?v=116';
-import { closeInspector } from './inspector.js?v=116';
-import { resetTutorialRuntime, resetAllTutorials, loadTutorialPrefs, triggerTutorial } from './tutorials.js?v=116';
+import { State, DIFFICULTY_PRESETS } from '../core/state.js?v=117';
+import { SaveSys } from '../core/saveSystem.js?v=117';
+import { generateWorld } from '../core/worldGen.js?v=117';
+import { Cam } from '../render/camera.js?v=117';
+import { closeModals, renderDock, syncButtons, toast } from './hud.js?v=117';
+import { closeInspector } from './inspector.js?v=117';
+import { resetTutorialRuntime, resetAllTutorials, loadTutorialPrefs, triggerTutorial } from './tutorials.js?v=117';
 
 export function syncSaveModalMeta() {
   const seedLbl = document.getElementById('cur-seed-lbl');

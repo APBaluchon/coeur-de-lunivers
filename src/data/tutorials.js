@@ -12,7 +12,7 @@ export const TUTORIALS = [
   {
     id: 'tut_welcome',
     cat: 'bases',
-    title: 'Bienvenue dans Cœur de l\'Univers',
+    title: 'Bienvenue dans DysonIO',
     summary: 'Tu démarres de zéro autour de ton Hub central : récolte, crafte et automatise ton usine jusqu\'au Cœur de l\'Univers.',
     tips: [
       '<b>Caméra</b> : déplace-toi avec <b>ZQSD / Flèches</b> ou <b>clic droit glissé</b>, zoome à la <b>molette</b>, et recentre avec <b>[C]</b>.',

@@ -1,10 +1,10 @@
-import { BUILDINGS, isBeltType, isSorterType, isExtractorType, isPumpType, isCrafterType } from '../data/buildings.js?v=116';
-import { isLiquidResource } from '../data/items.js?v=116';
-import { RECIPES } from '../data/recipes.js?v=116';
-import { keyXY } from '../core/math.js?v=116';
-import { State } from '../core/state.js?v=116';
-import { getGasGiants } from '../core/universeGen.js?v=116';
-import { getEntityModuleEffects } from './modules.js?v=116';
+import { BUILDINGS, isBeltType, isSorterType, isExtractorType, isPumpType, isCrafterType } from '../data/buildings.js?v=117';
+import { isLiquidResource } from '../data/items.js?v=117';
+import { RECIPES } from '../data/recipes.js?v=117';
+import { keyXY } from '../core/math.js?v=117';
+import { State } from '../core/state.js?v=117';
+import { getGasGiants } from '../core/universeGen.js?v=117';
+import { getEntityModuleEffects } from './modules.js?v=117';
 
 export const BELT_ITEM_SPACING = 0.34;
 

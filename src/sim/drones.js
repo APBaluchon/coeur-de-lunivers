@@ -1,16 +1,16 @@
-import { BUILDINGS } from '../data/buildings.js?v=116';
-import { State } from '../core/state.js?v=116';
+import { BUILDINGS } from '../data/buildings.js?v=117';
+import { State } from '../core/state.js?v=117';
 import {
   getHub, createEntity, removeEntity, cancelGhost,
   ensureSiloLogistics, getSiloItemLimit, getEffectiveSiloCap, getDroneMinBatch,
   ensureOrbitalLogistics, getOrbitalItemLimit
-} from './entities.js?v=116';
+} from './entities.js?v=117';
 import {
   addInv, subInv, countInv, getSiloCap,
   planBuildPickups, findNearestDeposit
-} from './inventory.js?v=116';
-import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=116';
-import { SFX } from '../audio/sfx.js?v=116';
+} from './inventory.js?v=117';
+import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=117';
+import { SFX } from '../audio/sfx.js?v=117';
 
 export function spawnDrones() {
   const hub = getHub();
