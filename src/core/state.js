@@ -1,4 +1,4 @@
-import { WORLD_R, AMBIENT_TEMP } from '../data/constants.js?v=97';
+import { WORLD_R, AMBIENT_TEMP } from '../data/constants.js?v=105';
 
 export const DIFFICULTY_PRESETS = {
   relaxed: {
@@ -120,12 +120,14 @@ export const State = {
   contractScore: 0,
   contractBonusMult: 1.0,
   megaProjects: { orbital_ring: 0, stargate: 0, stellar_engine: 0 },
+  milUpgrades: { dmg: 0, range: 0, hp: 0 },
+  raidsEnabledOverride: null,
   activeZoneId: null,
   zonePaintMode: null, // null | 'rect' | 'brush' | 'erase'
   zoneRectStart: null,
   dockCat: 1,
   openTierFamily: null,
-  tierChoice: { belt: 'belt1', sorter: 'sorter1', miner: 'miner', pump: 'pump', furnace: 'furnace', assembler: 'assembler', chemplant: 'chemplant' },
+  tierChoice: { belt: 'belt1', sorter: 'sorter1', miner: 'miner', pump: 'pump', furnace: 'furnace', assembler: 'assembler', chemplant: 'chemplant', wall: 'wall' },
   tool: 'inspect',
   toolDir: 1,
   selectedId: null,
@@ -238,6 +240,8 @@ export function resetState(seed) {
   State.contractScore = 0;
   State.contractBonusMult = 1.0;
   State.megaProjects = { orbital_ring: 0, stargate: 0, stellar_engine: 0 };
-  State.tierChoice = { belt: 'belt1', sorter: 'sorter1', miner: 'miner', pump: 'pump', furnace: 'furnace', assembler: 'assembler', chemplant: 'chemplant' };
+  State.milUpgrades = { dmg: 0, range: 0, hp: 0 };
+  State.raidsEnabledOverride = null;
+  State.tierChoice = { belt: 'belt1', sorter: 'sorter1', miner: 'miner', pump: 'pump', furnace: 'furnace', assembler: 'assembler', chemplant: 'chemplant', wall: 'wall' };
   applyDifficultyPreset('standard');
 }

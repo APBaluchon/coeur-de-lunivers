@@ -1,5 +1,5 @@
-import { ITEMS } from '../data/items.js?v=97';
-import { BIOMES } from '../data/universe.js?v=97';
+import { ITEMS } from '../data/items.js?v=105';
+import { BIOMES } from '../data/universe.js?v=105';
 
 export const Atlas = {
   tex: {},
@@ -608,6 +608,98 @@ export const Atlas = {
       g.strokeRect(10.5, 10.5, 11, 11);
       g.fillStyle = '#a8e6ff';
       g.beginPath(); g.arc(16, 16, 3.6, 0, Math.PI * 2); g.fill();
+    });
+
+    // Defense: Wall, Ballistic Turret, Laser Turret
+    this.tex.icon_wall = mkFrame('#22262e', '#8e99ab', 0, g => {
+      g.fillStyle = '#3b424f';
+      g.fillRect(5, 7, 22, 18);
+      g.strokeStyle = '#b4bfd0';
+      g.lineWidth = 1.5;
+      g.strokeRect(5.5, 7.5, 21, 17);
+      g.fillStyle = '#252a33';
+      g.fillRect(6, 15, 20, 2);
+      g.fillRect(15, 8, 2, 7);
+      g.fillRect(10, 17, 2, 7);
+      g.fillRect(20, 17, 2, 7);
+    });
+    this.tex.icon_turret_gun = mkFrame('#2a231c', '#e0a34a', 0, g => {
+      g.fillStyle = '#3a332b';
+      g.beginPath(); g.arc(16, 17, 8, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#e0a34a';
+      g.lineWidth = 1.5;
+      g.stroke();
+      g.fillStyle = '#d4dce6';
+      g.fillRect(12, 5, 3, 12);
+      g.fillRect(17, 5, 3, 12);
+      g.fillStyle = '#ffd875';
+      g.beginPath(); g.arc(16, 17, 3, 0, Math.PI * 2); g.fill();
+    });
+    this.tex.icon_turret_laser = mkFrame('#1b2233', '#66e6ff', 0, g => {
+      g.fillStyle = '#25314a';
+      g.beginPath(); g.arc(16, 17, 8, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#66e6ff';
+      g.lineWidth = 1.6;
+      g.stroke();
+      g.strokeStyle = '#ff66c4';
+      g.lineWidth = 2.2;
+      g.beginPath(); g.moveTo(16, 15); g.lineTo(16, 4); g.stroke();
+      g.fillStyle = '#ccf8ff';
+      g.beginPath(); g.arc(16, 17, 3.5, 0, Math.PI * 2); g.fill();
+    });
+
+    this.tex.icon_wall2 = mkFrame('#2a231c', '#f0a943', 2, g => {
+      g.fillStyle = '#4c4239';
+      g.fillRect(5, 7, 22, 18);
+      g.strokeStyle = '#f0a943';
+      g.lineWidth = 1.6;
+      g.strokeRect(5.5, 7.5, 21, 17);
+      g.fillStyle = '#241e19';
+      g.fillRect(6, 15, 20, 2);
+      g.fillStyle = '#ffd48a';
+      g.fillRect(8, 10, 16, 2);
+    });
+    this.tex.icon_turret_cryo = mkFrame('#172b36', '#7ce8ff', 0, g => {
+      g.fillStyle = '#1d3a4a';
+      g.beginPath(); g.arc(16, 16, 9, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#7ce8ff';
+      g.lineWidth = 1.6;
+      g.stroke();
+      for (let i = 0; i < 6; i++) {
+        const a = (i * Math.PI) / 3;
+        g.beginPath(); g.moveTo(16, 16); g.lineTo(16 + Math.cos(a) * 8, 16 + Math.sin(a) * 8); g.stroke();
+      }
+      g.fillStyle = '#e0fbff';
+      g.beginPath(); g.arc(16, 16, 3, 0, Math.PI * 2); g.fill();
+    });
+    this.tex.icon_turret_plasma = mkFrame('#2e1926', '#ff6b9d', 0, g => {
+      g.fillStyle = '#3d2233';
+      g.beginPath(); g.arc(16, 17, 8, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#ff6b9d';
+      g.lineWidth = 1.6;
+      g.stroke();
+      g.fillStyle = '#ff9c47';
+      g.fillRect(13, 4, 6, 12);
+      g.fillStyle = '#ffe6b8';
+      g.beginPath(); g.arc(16, 6, 3.2, 0, Math.PI * 2); g.fill();
+    });
+    this.tex.icon_shield_gen = mkFrame('#162436', '#5ec9f2', 0, g => {
+      g.fillStyle = 'rgba(94, 201, 242, 0.22)';
+      g.beginPath(); g.arc(16, 16, 11, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = '#5ec9f2';
+      g.lineWidth = 1.8;
+      g.stroke();
+      g.fillStyle = '#d6f5ff';
+      g.beginPath(); g.arc(16, 16, 4, 0, Math.PI * 2); g.fill();
+    });
+    this.tex.icon_combat_hangar = mkFrame('#1b2530', '#6be09a', 0, g => {
+      g.fillStyle = '#131a22';
+      g.fillRect(5, 8, 22, 16);
+      g.strokeStyle = '#6be09a';
+      g.lineWidth = 1.4;
+      g.strokeRect(5.5, 8.5, 21, 15);
+      g.fillStyle = '#7cd2f5';
+      g.beginPath(); g.moveTo(16, 10); g.lineTo(22, 21); g.lineTo(16, 18); g.lineTo(10, 21); g.closePath(); g.fill();
     });
 
     // Silo

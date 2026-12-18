@@ -1,7 +1,7 @@
-import { BUILDINGS, isBeltType, isFurnaceType, isCrafterType } from '../data/buildings.js?v=97';
-import { RECIPES } from '../data/recipes.js?v=97';
-import { State } from '../core/state.js?v=97';
-import { ensureOrbitalLogistics, getEffectiveSiloCap } from './entities.js?v=97';
+import { BUILDINGS, isBeltType, isFurnaceType, isCrafterType } from '../data/buildings.js?v=105';
+import { RECIPES } from '../data/recipes.js?v=105';
+import { State } from '../core/state.js?v=105';
+import { ensureOrbitalLogistics, getEffectiveSiloCap } from './entities.js?v=105';
 
 export function countInv(inv) {
   let s = 0;
@@ -166,6 +166,14 @@ export function canInsert(ent, item, fromDir) {
     }
     if (!exportsItem) return false;
     return countInv(ent.inv) < cap;
+  }
+  if (ent.type === 'turret_gun') {
+    const cur = (ent.inv.ammo || 0) + (ent.inv.ammo_ap || 0) + (ent.inv.ammo_u || 0);
+    return (item === 'ammo' || item === 'ammo_ap' || item === 'ammo_u') && cur < 40;
+  }
+  if (ent.type === 'turret_plasma') {
+    const cur = (ent.inv.plasma_cell || 0) + (ent.inv.fuel || 0);
+    return (item === 'plasma_cell' || item === 'fuel') && cur < 30;
   }
   if (ent.type === 'coalgen') {
     return (item === 'c' || item === 'coke' || item === 'biofuel') && ((ent.inv.c || 0) + (ent.inv.coke || 0) + (ent.inv.biofuel || 0)) < 12;

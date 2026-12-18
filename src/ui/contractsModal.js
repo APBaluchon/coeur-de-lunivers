@@ -1,17 +1,23 @@
-import { ITEMS } from '../data/items.js?v=97';
-import { State } from '../core/state.js?v=97';
+import { ITEMS } from '../data/items.js?v=105';
+import { State } from '../core/state.js?v=105';
 import {
   ensureContractsState, getContractProgress, claimContract, rerollContract
-} from '../sim/contracts.js?v=97';
+} from '../sim/contracts.js?v=105';
 import {
   MEGAPROJECT_DEFS, getMegaProjectPhaseStatus, fundNextMegaProjectPhase
-} from '../sim/megaprojects.js?v=97';
-import { renderItemIcon } from './itemIcon.js?v=97';
-import { morphInnerHtml } from './domMorph.js?v=97';
-import { toast, closeModals } from './hud.js?v=97';
-import { SFX } from '../audio/sfx.js?v=97';
+} from '../sim/megaprojects.js?v=105';
+import {
+  ensurePlanetRaidState, computePlanetThreatLevel, FLANK_NAMES,
+  MIL_UPGRADE_DEFS, getHostileCoreStock, getMilUpgradeCost, buyMilitaryUpgrade,
+  isRaidsEnabled, toggleRaidsEnabled, triggerRaidNow, BIOME_ENEMY_INFO, getPlanetBiomeEnemyKind
+} from '../sim/raids.js?v=105';
+import { Cam } from '../render/camera.js?v=105';
+import { renderItemIcon } from './itemIcon.js?v=105';
+import { morphInnerHtml } from './domMorph.js?v=105';
+import { toast, closeModals } from './hud.js?v=105';
+import { SFX } from '../audio/sfx.js?v=105';
 
-let activeTab = 'contracts'; // 'contracts' | 'megaprojects'
+let activeTab = 'contracts'; // 'contracts' | 'megaprojects' | 'defense'
 
 function bindContractsClicks(body) {
   if (!body || body.dataset.ctBound) return;
@@ -19,9 +25,47 @@ function bindContractsClicks(body) {
   body.addEventListener('click', ev => {
     const tabBtn = ev.target.closest('[data-ct-tab]');
     if (tabBtn) {
-      activeTab = tabBtn.dataset.ctTab === 'megaprojects' ? 'megaprojects' : 'contracts';
+      const t = tabBtn.dataset.ctTab;
+      activeTab = (t === 'megaprojects' || t === 'defense') ? t : 'contracts';
       SFX.play('click');
       renderContractsModal();
+      return;
+    }
+    const togRaid = ev.target.closest('[data-def-toggle-raids]');
+    if (togRaid) {
+      const on = toggleRaidsEnabled();
+      SFX.play('click');
+      toast(on ? 'Raids activés.' : 'Raids mis en pause (mode calme).');
+      renderContractsModal();
+      return;
+    }
+    const launchRaid = ev.target.closest('[data-def-launch-raid]');
+    if (launchRaid) {
+      const res = triggerRaidNow();
+      if (res.ok) { closeModals(); }
+      else { SFX.play('error'); toast(res.error); }
+      return;
+    }
+    const jumpOp = ev.target.closest('[data-def-jump-op]');
+    if (jumpOp) {
+      const [ox, oy] = jumpOp.dataset.defJumpOp.split(',').map(Number);
+      Cam.x = ox; Cam.y = oy; Cam.zoom = Math.max(Cam.zoom, 1.25);
+      State.searchPing = { x: ox, y: oy, label: 'Avant-Poste Pirate', t0: performance.now() };
+      closeModals();
+      SFX.play('click');
+      return;
+    }
+    const milBtn = ev.target.closest('[data-mil-buy]');
+    if (milBtn && !milBtn.disabled) {
+      const res = buyMilitaryUpgrade(milBtn.dataset.milBuy);
+      if (res.ok) {
+        SFX.play('unlock');
+        toast(`${res.def.name} Niv.${res.lvl} activé !`);
+        renderContractsModal();
+      } else {
+        SFX.play('error');
+        toast(res.error);
+      }
       return;
     }
     const mpBtn = ev.target.closest('[data-mp-fund]');
@@ -99,6 +143,78 @@ function renderMegaProjectsHtml() {
   }).join('')}</div>`;
 }
 
+function renderDefenseHtml() {
+  const raid = ensurePlanetRaidState();
+  const threat = computePlanetThreatLevel();
+  const enabled = isRaidsEnabled();
+  const cores = getHostileCoreStock();
+  const timerStr = raid && raid.enemies.length > 0
+    ? `RAID EN COURS (${raid.enemies.length})`
+    : !enabled
+      ? 'En pause'
+      : `${Math.floor((raid?.timer || 0) / 60)}m ${String(Math.floor((raid?.timer || 0) % 60)).padStart(2, '0')}s · Flanc ${FLANK_NAMES[raid?.flank || 0]}`;
+
+  const outposts = raid?.outposts || [];
+  const opHtml = outposts.map((op, i) => `
+    <div class="bp-row">
+      <div class="bp-row-main">
+        <div class="bp-row-name" style="color:${op.destroyed ? 'var(--ok)' : '#ff5c6c'};">Avant-Poste Pirate #${i + 1} ${op.destroyed ? '(DÉTRUIT)' : `(${Math.ceil(op.hp)}/${op.maxHp} PV)`}</div>
+        <div class="bp-row-meta">Flanc ${FLANK_NAMES[op.flank] || 'Nord'} · (${op.x}, ${op.y}) · Butin : +5 Noyaux Hostiles</div>
+      </div>
+      ${op.destroyed ? '' : `<button type="button" class="btn" data-def-jump-op="${op.x + 1.5},${op.y + 1.5}">Localiser</button>`}
+    </div>`).join('');
+
+  const milHtml = Object.values(MIL_UPGRADE_DEFS).map(u => {
+    const lvl = State.milUpgrades?.[u.id] || 0;
+    const cost = getMilUpgradeCost(u.id);
+    const can = cores >= cost;
+    return `
+      <div class="ct-card ${can ? 'ct-ready' : ''}">
+        <div class="ct-card-head">
+          <div>
+            <div class="ct-card-title">${u.name} <span style="color:var(--accent);font-family:var(--font-mono);font-size:11.5px;">Niv. ${lvl}</span></div>
+            <div class="ct-card-sub">${u.desc}</div>
+          </div>
+          <button type="button" class="btn ${can ? 'ok' : ''}" data-mil-buy="${u.id}" ${can ? '' : 'disabled'}>
+            ${renderItemIcon('hostile_core', 14)} ${cost} Noy.H
+          </button>
+        </div>
+      </div>`;
+  }).join('');
+
+  const biomeEnemyKind = getPlanetBiomeEnemyKind();
+  const biomeInfo = Object.values(BIOME_ENEMY_INFO).find(b => b.kind === biomeEnemyKind) || BIOME_ENEMY_INFO.temperate;
+
+  return `
+    <div class="ct-summary">
+      <div class="ct-stat">
+        <span class="ct-stat-lbl">Menace Planète</span>
+        <span class="ct-stat-val" style="color:${threat.level >= 4 ? 'var(--crit)' : threat.level >= 2 ? 'var(--warn)' : 'var(--ok)'};">${threat.level} (${threat.label})</span>
+      </div>
+      <div class="ct-stat">
+        <span class="ct-stat-lbl">Prochain Raid</span>
+        <span class="ct-stat-val" style="font-size:13px;">${timerStr}</span>
+      </div>
+      <div class="ct-stat">
+        <span class="ct-stat-lbl">Noyaux Hostiles</span>
+        <span class="ct-stat-val" style="color:#ff5c6c;">${cores}</span>
+        <span class="ct-stat-hint">Vagues repoussées : ${raid?.wavesCleared || 0}</span>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" class="btn ${enabled ? 'active' : ''}" data-def-toggle-raids="1" style="flex:1;justify-content:center;">Raids automatiques : ${enabled ? 'ACTIFS' : 'EN PAUSE'}</button>
+      <button type="button" class="btn crit" data-def-launch-raid="1" style="flex:1;justify-content:center;">Lancer un Raid maintenant</button>
+    </div>
+    <div style="padding:8px 10px;background:var(--bg-0);border:1px solid ${biomeInfo.color};border-radius:5px;font-size:11.5px;">
+      <div style="font-weight:700;color:${biomeInfo.color};margin-bottom:2px;">Ennemi signature de cette planète : ${biomeInfo.name}</div>
+      <div style="color:var(--text-1);">${biomeInfo.trait}</div>
+    </div>
+    <div class="bp-section-title">Avant-Postes Pirates sur cette planète (${outposts.filter(o => !o.destroyed).length} actifs)</div>
+    <div class="bp-list">${opHtml}</div>
+    <div class="bp-section-title">Améliorations Militaires Permanentes (Noyaux Hostiles)</div>
+    <div class="ct-list">${milHtml}</div>`;
+}
+
 export function renderContractsModal() {
   const body = document.getElementById('contracts-body');
   if (!body) return;
@@ -151,12 +267,15 @@ export function renderContractsModal() {
   bindContractsClicks(body);
   const tabsHtml = `
     <div style="display:flex;gap:6px;margin-bottom:2px;">
-      <button type="button" class="btn ${activeTab === 'contracts' ? 'active' : ''}" data-ct-tab="contracts" style="flex:1;justify-content:center;">Contrats Galactiques</button>
-      <button type="button" class="btn ${activeTab === 'megaprojects' ? 'active' : ''}" data-ct-tab="megaprojects" style="flex:1;justify-content:center;">Méga-Projets (Merveilles)</button>
+      <button type="button" class="btn ${activeTab === 'contracts' ? 'active' : ''}" data-ct-tab="contracts" style="flex:1;justify-content:center;">Contrats</button>
+      <button type="button" class="btn ${activeTab === 'megaprojects' ? 'active' : ''}" data-ct-tab="megaprojects" style="flex:1;justify-content:center;">Méga-Projets</button>
+      <button type="button" class="btn ${activeTab === 'defense' ? 'active' : ''}" data-ct-tab="defense" style="flex:1;justify-content:center;">Défense &amp; Menace</button>
     </div>`;
   const html = activeTab === 'megaprojects'
     ? `${tabsHtml}${renderMegaProjectsHtml()}`
-    : `${tabsHtml}
+    : activeTab === 'defense'
+      ? `${tabsHtml}${renderDefenseHtml()}`
+      : `${tabsHtml}
     <div class="ct-summary">
       <div class="ct-stat">
         <span class="ct-stat-lbl">Score Galactique</span>

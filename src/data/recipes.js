@@ -3,6 +3,9 @@ export const RECIPES = {
   r_fe:         { id: 'r_fe',         machine: 'furnace',   name: 'Plaque de Fer',           in: { fe: 1 },                            out: { fe_p: 1 },       time: 1.8, unlocked: true,  handcraft: true },
   r_cu:         { id: 'r_cu',         machine: 'furnace',   name: 'Plaque de Cuivre',        in: { cu: 1 },                            out: { cu_p: 1 },       time: 1.8, unlocked: true,  handcraft: true },
   r_gear:       { id: 'r_gear',       machine: 'assembler', name: 'Engrenage',               in: { fe_p: 2 },                          out: { gear: 1 },       time: 1.5, unlocked: false, handcraft: true },
+  r_ammo:       { id: 'r_ammo',       machine: 'assembler', name: 'Munitions',               in: { fe_p: 2, cu_p: 1 },                 out: { ammo: 2 },       time: 1.6, unlocked: false, handcraft: true },
+  r_ammo_ap:    { id: 'r_ammo_ap',    machine: 'assembler', name: 'Munitions Perforantes',   in: { ammo: 2, steel: 1 },                out: { ammo_ap: 2 },    time: 2.0, unlocked: false, handcraft: false },
+  r_ammo_u:     { id: 'r_ammo_u',     machine: 'assembler', name: 'Munitions Uranium',       in: { ammo_ap: 2, u: 1 },                 out: { ammo_u: 2 },     time: 2.4, unlocked: false, handcraft: false },
   r_steel:      { id: 'r_steel',      machine: 'furnace',   name: 'Acier (Fe + C)',          in: { fe: 2, c: 1 },                      out: { steel: 1 },      time: 2.0, unlocked: false, handcraft: true },
 
   // Era 2 — Silicium & Hydro

@@ -1,30 +1,30 @@
-import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=97';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=97';
+import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=105';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=105';
 import {
-  BUILDINGS, isBeltType, isSorterType, isMinerType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=97';
-import { keyXY } from '../core/math.js?v=97';
-import { State } from '../core/state.js?v=97';
-import { getPlanetDayState } from '../core/planets.js?v=97';
-import { Sim } from '../sim/simulation.js?v=97';
-import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=97';
-import { getGeothermalMult } from '../sim/powerGrid.js?v=97';
+  BUILDINGS, isBeltType, isWallType, isSorterType, isMinerType, isPumpType, isExtractorType, isCrafterType
+} from '../data/buildings.js?v=105';
+import { keyXY } from '../core/math.js?v=105';
+import { State } from '../core/state.js?v=105';
+import { getPlanetDayState } from '../core/planets.js?v=105';
+import { Sim } from '../sim/simulation.js?v=105';
+import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=105';
+import { getGeothermalMult } from '../sim/powerGrid.js?v=105';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate
-} from '../sim/metrics.js?v=97';
+} from '../sim/metrics.js?v=105';
 import {
   getEntityDiagnostics, isFootprintCoveredByPower
-} from '../sim/diagnostics.js?v=97';
-import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=97';
-import { computeBeltPath } from '../sim/beltPath.js?v=97';
+} from '../sim/diagnostics.js?v=105';
+import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=105';
+import { computeBeltPath } from '../sim/beltPath.js?v=105';
 import {
   undoAction, redoAction, recordHistoryOp, captureEntityBpMeta, beginUndoBatch, endUndoBatch
-} from '../sim/history.js?v=97';
-import { findAnomalyAt } from '../sim/anomalies.js?v=97';
-import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=97';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=97';
-import { SFX } from '../audio/sfx.js?v=97';
-import { canvas, miniCanvas, Cam } from '../render/camera.js?v=97';
+} from '../sim/history.js?v=105';
+import { findAnomalyAt } from '../sim/anomalies.js?v=105';
+import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=105';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=105';
+import { SFX } from '../audio/sfx.js?v=105';
+import { canvas, miniCanvas, Cam } from '../render/camera.js?v=105';
 
 export const Input = {
   keys: new Set(),
@@ -151,7 +151,7 @@ export const Input = {
       }
       else if (k === 'r') {
         if (State.tool === 'blueprint') State.blueprintRot = (State.blueprintRot + 1) % 4;
-        else if (isBeltType(State.tool) && State.beltAnchor) State.beltPathAxis = State.beltPathAxis === 'x' ? 'y' : 'x';
+        else if ((isBeltType(State.tool) || isWallType(State.tool)) && State.beltAnchor) State.beltPathAxis = State.beltPathAxis === 'x' ? 'y' : 'x';
         else State.toolDir = (State.toolDir + 1) % 4;
         SFX.play('click');
       }
@@ -245,7 +245,7 @@ export const Input = {
         }
         if (isSorterType(State.tool)) {
           this.handleSorterMouseDown(w.tx, w.ty, UI, e.shiftKey);
-        } else if (isBeltType(State.tool)) {
+        } else if (isBeltType(State.tool) || isWallType(State.tool)) {
           this.beltDragged = false;
           this.handleBeltMouseDown(w.tx, w.ty, UI);
         } else {
@@ -450,7 +450,7 @@ export const Input = {
         this.lastPY = e.clientY;
       } else if (this.building && this.lastTile) {
         if (w.tx !== this.lastTile.tx || w.ty !== this.lastTile.ty) {
-          if (isBeltType(State.tool)) {
+          if (isBeltType(State.tool) || isWallType(State.tool)) {
             this.beltDragged = true;
             this.dragBeltTo(w.tx, w.ty, UI);
           } else {
@@ -562,7 +562,7 @@ export const Input = {
           }
         }
         // If user dragged a belt line (hold + drag + release), or did a 1-click in-place upgrade, finish cleanly so the next click/drag starts fresh!
-        if ((this.beltDragged || State.beltAnchor?.fromUpgrade) && isBeltType(State.tool)) {
+        if ((this.beltDragged || State.beltAnchor?.fromUpgrade) && (isBeltType(State.tool) || isWallType(State.tool))) {
           State.beltAnchor = null;
         }
         this.beltDragged = false;
@@ -730,7 +730,7 @@ export const Input = {
     let placedCount = 0;
     let lastValid = start;
 
-    beginUndoBatch('Ligne de tapis');
+    beginUndoBatch(isWallType(State.tool) ? 'Ligne de murs' : 'Ligne de tapis');
     try {
       for (let i = 0; i < path.length; i++) {
         const step = path[i];

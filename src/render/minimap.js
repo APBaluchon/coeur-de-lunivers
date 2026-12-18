@@ -1,8 +1,9 @@
-import { WORLD_R } from '../data/constants.js?v=97';
-import { ITEMS } from '../data/items.js?v=97';
-import { State } from '../core/state.js?v=97';
-import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=97';
-import { canvas, miniCanvas, miniCtx, Cam } from './camera.js?v=97';
+import { WORLD_R } from '../data/constants.js?v=105';
+import { ITEMS } from '../data/items.js?v=105';
+import { State } from '../core/state.js?v=105';
+import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=105';
+import { ensurePlanetRaidState } from '../sim/raids.js?v=105';
+import { canvas, miniCanvas, miniCtx, Cam } from './camera.js?v=105';
 
 let oreCacheCanvas = null;
 let oreCachePlanet = null;
@@ -77,6 +78,48 @@ export function drawMinimap() {
     miniCtx.closePath();
     miniCtx.fill();
     miniCtx.restore();
+  }
+
+  // Active Raid Enemies, Pirate Outposts, Fighters & Incoming Flank Warning on Minimap
+  const raid = ensurePlanetRaidState();
+  if (raid) {
+    // Living Pirate Outposts (crimson bordered squares)
+    for (const op of (raid.outposts || [])) {
+      if (op.destroyed) continue;
+      const ox = (op.x + op.size / 2 + WORLD_R) * scale;
+      const oy = (op.y + op.size / 2 + WORLD_R) * scale;
+      miniCtx.fillStyle = '#ff385c';
+      miniCtx.fillRect(ox - 2.5, oy - 2.5, 5, 5);
+      miniCtx.strokeStyle = '#ffffff';
+      miniCtx.lineWidth = 0.8;
+      miniCtx.strokeRect(ox - 2.5, oy - 2.5, 5, 5);
+    }
+    // Autonomous Combat Fighters (cyan dots)
+    if (raid.fighters && raid.fighters.length > 0) {
+      miniCtx.fillStyle = '#5ec9f2';
+      for (const f of raid.fighters) {
+        const fx = (f.x + WORLD_R) * scale;
+        const fy = (f.y + WORLD_R) * scale;
+        miniCtx.fillRect(fx - 1, fy - 1, 2.2, 2.2);
+      }
+    }
+    if (raid.enemies.length > 0) {
+      miniCtx.fillStyle = '#ff4757';
+      for (const en of raid.enemies) {
+        const ex = (en.x + WORLD_R) * scale;
+        const ey = (en.y + WORLD_R) * scale;
+        miniCtx.fillRect(ex - 1.5, ey - 1.5, 3, 3);
+      }
+    } else if (raid.warningFired && raid.timer <= 45) {
+      const fx = raid.flank === 1 ? W - 6 : raid.flank === 3 ? 6 : W / 2;
+      const fy = raid.flank === 0 ? 6 : raid.flank === 2 ? H - 6 : H / 2;
+      miniCtx.save();
+      miniCtx.fillStyle = `rgba(255, 71, 87, ${(0.45 + 0.55 * pulse).toFixed(2)})`;
+      miniCtx.beginPath();
+      miniCtx.arc(fx, fy, 4.5, 0, Math.PI * 2);
+      miniCtx.fill();
+      miniCtx.restore();
+    }
   }
 
   const tl = Cam.s2w(0, 0);

@@ -1,7 +1,8 @@
-import { isLiquidResource } from '../data/items.js?v=97';
-import { BUILDINGS, isPumpType, isExtractorType } from '../data/buildings.js?v=97';
-import { keyXY } from '../core/math.js?v=97';
-import { State } from '../core/state.js?v=97';
+import { isLiquidResource } from '../data/items.js?v=105';
+import { BUILDINGS, isPumpType, isExtractorType } from '../data/buildings.js?v=105';
+import { keyXY } from '../core/math.js?v=105';
+import { State } from '../core/state.js?v=105';
+import { FLANK_NAMES } from './raids.js?v=105';
 
 /**
  * Scans ALL colonized planets for actionable industrial alerts.
@@ -19,6 +20,34 @@ export function collectEmpireAlerts() {
     const pGen = isAct ? State.powerGen : (planet.powerGen ?? 2);
     const pDem = isAct ? State.powerDemand : (planet.powerDemand ?? 0);
     const hub = entities.get(planet.hubId);
+
+    // 0. Active Raid or Imminent Raid Warning
+    if (planet.raid) {
+      if (planet.raid.enemies && planet.raid.enemies.length > 0) {
+        const e0 = planet.raid.enemies[0];
+        alerts.push({
+          severity: 'crit',
+          planetId: planet.id,
+          planetName: planet.name,
+          entityId: null,
+          x: e0.x,
+          y: e0.y,
+          title: `RAID EN COURS (${planet.raid.enemies.length} ennemis)`,
+          detail: 'Clique pour centrer sur l\'attaque'
+        });
+      } else if (planet.raid.warningFired && planet.raid.timer <= 45) {
+        alerts.push({
+          severity: 'warn',
+          planetId: planet.id,
+          planetName: planet.name,
+          entityId: hub ? hub.id : null,
+          x: hub ? hub.x + 2.5 : 0,
+          y: hub ? hub.y + 2.5 : 0,
+          title: `Raid imminent (${Math.ceil(planet.raid.timer)} s)`,
+          detail: `Approche par le flanc ${FLANK_NAMES[planet.raid.flank] || 'Nord'}`
+        });
+      }
+    }
 
     // 1. Power overload on this planet
     if (pDem > 0.05 && pSat < 0.90) {

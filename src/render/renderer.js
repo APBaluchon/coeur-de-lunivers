@@ -1,25 +1,26 @@
-import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=97';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=97';
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=105';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=105';
 import {
-  BUILDINGS, getFamily, isBeltType, isSorterType, isMinerType
-} from '../data/buildings.js?v=97';
-import { RECIPES } from '../data/recipes.js?v=97';
-import { BIOMES } from '../data/universe.js?v=97';
-import { keyXY, heatIdx } from '../core/math.js?v=97';
-import { State } from '../core/state.js?v=97';
-import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=97';
-import { Sim } from '../sim/simulation.js?v=97';
-import { getSplitterPorts } from '../sim/entities.js?v=97';
-import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=97';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=97';
-import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=97';
-import { previewBlueprintAt } from '../sim/blueprints.js?v=97';
-import { computeBeltPath } from '../sim/beltPath.js?v=97';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=97';
-import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=97';
-import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=97';
-import { Atlas } from './atlas.js?v=97';
-import { canvas, ctx, Cam } from './camera.js?v=97';
+  BUILDINGS, getFamily, isBeltType, isWallType, isSorterType, isMinerType
+} from '../data/buildings.js?v=105';
+import { RECIPES } from '../data/recipes.js?v=105';
+import { BIOMES } from '../data/universe.js?v=105';
+import { keyXY, heatIdx } from '../core/math.js?v=105';
+import { State } from '../core/state.js?v=105';
+import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=105';
+import { Sim } from '../sim/simulation.js?v=105';
+import { getSplitterPorts } from '../sim/entities.js?v=105';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=105';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=105';
+import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=105';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=105';
+import { computeBeltPath } from '../sim/beltPath.js?v=105';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=105';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=105';
+import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=105';
+import { ensurePlanetRaidState, getEntityMaxHp } from '../sim/raids.js?v=105';
+import { Atlas } from './atlas.js?v=105';
+import { canvas, ctx, Cam } from './camera.js?v=105';
 
 const BUILDING_PALETTE = {
   hub:       ['#363d4a', '#7cd2f5', '#1d222b'],
@@ -39,6 +40,13 @@ const BUILDING_PALETTE = {
   radiator:       ['#3c444f', '#181c22', '#232933'],
   dyson_receiver: ['#3d3221', '#f5c96b', '#241c13'],
   beacon:         ['#26344a', '#7cd2f5', '#151f2e'],
+  wall:           ['#424a57', '#8e99ab', '#262b33'],
+  turret_gun:     ['#3d342a', '#e0a34a', '#241e17'],
+  turret_laser:   ['#243045', '#66e6ff', '#141c2b'],
+  turret_cryo:    ['#1e3645', '#7ce8ff', '#11222e'],
+  turret_plasma:  ['#3d2133', '#ff6b9d', '#24121e'],
+  shield_gen:     ['#1c2e45', '#5ec9f2', '#101d2e'],
+  combat_hangar:  ['#222e38', '#6be09a', '#131c24'],
   silo:           ['#3e444f', '#181b21', '#242933'],
   orbital_hub: ['#2d3448', '#8c7ae6', '#191f2e']
 };
@@ -62,6 +70,13 @@ const BUILDING_25D = {
   radiator:       { h: 0.22, wall: '#282e37', trim: '#171b21', style: 'vent' },
   dyson_receiver: { h: 0.42, wall: '#292115', trim: '#17120a', style: 'dyson' },
   beacon:         { h: 0.40, wall: '#1d293d', trim: '#101824', style: 'assembler' },
+  wall:           { h: 0.28, wall: '#2e343e', trim: '#1a1e24', style: 'flat' },
+  turret_gun:     { h: 0.32, wall: '#2e271f', trim: '#1a1510', style: 'vent' },
+  turret_laser:   { h: 0.36, wall: '#1b2436', trim: '#0f1522', style: 'assembler' },
+  turret_cryo:    { h: 0.34, wall: '#162936', trim: '#0d1a24', style: 'pump' },
+  turret_plasma:  { h: 0.36, wall: '#2e1826', trim: '#1a0d16', style: 'furnace' },
+  shield_gen:     { h: 0.42, wall: '#162438', trim: '#0c1524', style: 'hub' },
+  combat_hangar:  { h: 0.36, wall: '#19242e', trim: '#0e161d', style: 'orbital' },
   silo:           { h: 0.34, wall: '#282d36', trim: '#171a20', style: 'silo' },
   orbital_hub:    { h: 0.44, wall: '#1e2436', trim: '#111522', style: 'orbital' }
 };
@@ -874,6 +889,328 @@ export const Render = {
       ctx.fillRect(p.x - pt.sz / 2, p.y - pt.sz / 2, pt.sz, pt.sz);
     }
 
+    // 6.05. Raid Enemies, Outposts, Fighters, Explosions & Projectiles
+    const raid = ensurePlanetRaidState();
+    if (raid) {
+      ctx.save();
+      // Living Pirate Outposts (3x3 crimson fortresses on perimeter)
+      for (const op of (raid.outposts || [])) {
+        if (op.destroyed) continue;
+        if (op.x + op.size < minX - 2 || op.x > maxX + 2 || op.y + op.size < minY - 2 || op.y > maxY + 2) continue;
+        const p = Cam.w2s(op.x, op.y);
+        const w = op.size * ts;
+        const h = op.size * ts;
+        const ocx = p.x + w / 2;
+        const ocy = p.y + h / 2;
+        const pulse = 0.72 + 0.28 * Math.sin(t * 3.5 + op.x);
+        ctx.fillStyle = '#24141c';
+        ctx.fillRect(p.x + 2, p.y + 2, w - 4, h - 4);
+        ctx.strokeStyle = '#ff385c';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.x + 2, p.y + 2, w - 4, h - 4);
+        // Rotating crimson radar ring
+        ctx.save();
+        ctx.translate(ocx, ocy);
+        ctx.rotate(-t * 1.4);
+        ctx.strokeStyle = `rgba(255, 71, 105, ${(0.8 * pulse).toFixed(2)})`;
+        ctx.lineWidth = 1.6;
+        ctx.setLineDash([ts * 0.4, ts * 0.2]);
+        ctx.beginPath(); ctx.arc(0, 0, ts * 0.88, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+        ctx.fillStyle = '#ff4769';
+        ctx.beginPath(); ctx.arc(ocx, ocy, ts * 0.32 * pulse, 0, Math.PI * 2); ctx.fill();
+        // Outpost HP bar
+        const opPct = Math.max(0, Math.min(1, op.hp / op.maxHp));
+        ctx.fillStyle = 'rgba(12, 14, 18, 0.9)';
+        ctx.fillRect(p.x + 2, p.y - 9, w - 4, 5);
+        ctx.fillStyle = '#ff385c';
+        ctx.fillRect(p.x + 2, p.y - 9, (w - 4) * opPct, 5);
+      }
+
+      // AoE Plasma / Outpost explosions
+      for (const ex of (raid.explosions || [])) {
+        const ep = Cam.w2s(ex.x, ex.y);
+        const prog = 1 - ex.life / (ex.maxLife || 0.35);
+        const rad = ex.r * ts * (0.35 + prog * 0.75);
+        ctx.globalAlpha = Math.max(0, (1 - prog) * 0.65);
+        ctx.fillStyle = ex.col;
+        ctx.beginPath(); ctx.arc(ep.x, ep.y, rad, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+
+      // Autonomous Combat Fighters (cyan delta interceptors)
+      for (const f of (raid.fighters || [])) {
+        if (f.x < minX - 2 || f.x > maxX + 2 || f.y < minY - 2 || f.y > maxY + 2) continue;
+        const fp = Cam.w2s(f.x, f.y);
+        const fr = Math.max(4.5, 0.36 * ts);
+        ctx.save();
+        ctx.translate(fp.x, fp.y);
+        ctx.rotate(f.angle || 0);
+        ctx.fillStyle = 'rgba(94, 201, 242, 0.7)';
+        ctx.beginPath(); ctx.moveTo(-fr * 0.6, -fr * 0.25); ctx.lineTo(-fr * 1.4, 0); ctx.lineTo(-fr * 0.6, fr * 0.25); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#1b2c3d';
+        ctx.strokeStyle = '#66e6ff';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.moveTo(fr * 1.15, 0); ctx.lineTo(-fr * 0.7, -fr * 0.75); ctx.lineTo(-fr * 0.4, 0); ctx.lineTo(-fr * 0.7, fr * 0.75); ctx.closePath();
+        ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#d6f8ff';
+        ctx.beginPath(); ctx.arc(fr * 0.2, 0, fr * 0.2, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+    if (raid && (raid.enemies.length > 0 || raid.projectiles.length > 0)) {
+      ctx.save();
+      // Tracer bullets, laser beams & muzzle flashes
+      for (const pr of raid.projectiles) {
+        const a = Cam.w2s(pr.x1, pr.y1);
+        const b = Cam.w2s(pr.x2, pr.y2);
+        const alpha = Math.max(0.1, pr.life / (pr.maxLife || 0.14));
+        const lw = Math.max(1.2, (pr.width || 2) * Math.min(1.5, Cam.zoom));
+        // Outer glow
+        ctx.strokeStyle = pr.col;
+        ctx.globalAlpha = alpha * 0.35;
+        ctx.lineWidth = lw * 2.4;
+        ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        // Crisp inner core beam
+        ctx.strokeStyle = '#ffffff';
+        ctx.globalAlpha = alpha * 0.92;
+        ctx.lineWidth = Math.max(1, lw * 0.65);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+        if (pr.muzzle && alpha > 0.45) {
+          ctx.fillStyle = pr.col;
+          ctx.globalAlpha = alpha * 0.85;
+          ctx.beginPath(); ctx.arc(a.x, a.y, lw * 1.9, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+
+      // Detailed oriented hostile sci-fi combat craft
+      for (const en of raid.enemies) {
+        if (en.x < minX - 2 || en.x > maxX + 2 || en.y < minY - 2 || en.y > maxY + 2) continue;
+        const p = Cam.w2s(en.x, en.y);
+        const rad = Math.max(5, en.r * ts);
+        const ang = en.angle || 0;
+        const flick = 0.75 + 0.25 * Math.sin(t * 22 + en.id);
+
+        // Ground altitude shadow
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+        ctx.beginPath();
+        ctx.ellipse(p.x + rad * 0.35, p.y + rad * 0.95, rad * 1.05, rad * 0.52, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(ang);
+
+        if (en.kind === 'scout') {
+          // Swept-wing Dart Interceptor + twin glowing crimson thrusters
+          ctx.fillStyle = `rgba(255, 82, 102, ${(0.75 * flick).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.moveTo(-rad * 0.7, -rad * 0.32);
+          ctx.lineTo(-rad * (1.45 + 0.35 * flick), 0);
+          ctx.lineTo(-rad * 0.7, rad * 0.32);
+          ctx.closePath();
+          ctx.fill();
+
+          // Dark metallic swept wings
+          ctx.fillStyle = '#252130';
+          ctx.strokeStyle = '#ff5c6c';
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.moveTo(rad * 1.15, 0);
+          ctx.lineTo(-rad * 0.55, -rad * 0.92);
+          ctx.lineTo(-rad * 0.85, -rad * 0.45);
+          ctx.lineTo(-rad * 0.55, 0);
+          ctx.lineTo(-rad * 0.85, rad * 0.45);
+          ctx.lineTo(-rad * 0.55, rad * 0.92);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Center ridge & glowing crimson sensor visor
+          ctx.fillStyle = '#3b344a';
+          ctx.beginPath();
+          ctx.moveTo(rad * 0.95, 0);
+          ctx.lineTo(-rad * 0.45, -rad * 0.28);
+          ctx.lineTo(-rad * 0.45, rad * 0.28);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ff8a98';
+          ctx.beginPath(); ctx.ellipse(rad * 0.32, 0, rad * 0.28, rad * 0.14, 0, 0, Math.PI * 2); ctx.fill();
+        } else if (en.kind === 'breaker') {
+          // Heavy Armored Assault Drone with twin mandibles & glowing amber reactor
+          ctx.fillStyle = `rgba(255, 146, 62, ${(0.75 * flick).toFixed(2)})`;
+          ctx.fillRect(-rad * (1.25 + 0.25 * flick), -rad * 0.45, rad * 0.6, rad * 0.28);
+          ctx.fillRect(-rad * (1.25 + 0.25 * flick), rad * 0.17, rad * 0.6, rad * 0.28);
+
+          // Hexagonal armored hull + forward ramming prongs
+          ctx.fillStyle = '#2b2421';
+          ctx.strokeStyle = '#ff8e47';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(rad * 1.05, -rad * 0.42);
+          ctx.lineTo(rad * 0.45, -rad * 0.88);
+          ctx.lineTo(-rad * 0.72, -rad * 0.76);
+          ctx.lineTo(-rad * 0.92, 0);
+          ctx.lineTo(-rad * 0.72, rad * 0.76);
+          ctx.lineTo(rad * 0.45, rad * 0.88);
+          ctx.lineTo(rad * 1.05, rad * 0.42);
+          ctx.lineTo(rad * 0.52, rad * 0.26);
+          ctx.lineTo(rad * 0.52, -rad * 0.26);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Armored side plates
+          ctx.fillStyle = '#473a34';
+          ctx.fillRect(-rad * 0.48, -rad * 0.62, rad * 0.78, rad * 0.24);
+          ctx.fillRect(-rad * 0.48, rad * 0.38, rad * 0.78, rad * 0.24);
+
+          // Central molten reactor core
+          ctx.fillStyle = '#ffaa44';
+          ctx.beginPath(); ctx.arc(-rad * 0.05, 0, rad * 0.30, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff0b8';
+          ctx.beginPath(); ctx.arc(-rad * 0.05, 0, rad * 0.14, 0, Math.PI * 2); ctx.fill();
+        } else if (en.kind === 'sapper') {
+          // Acid Sapper Bomber: bulbous glowing acid pod + 4 spider fins
+          ctx.fillStyle = '#202b1b';
+          ctx.strokeStyle = '#9be858';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.arc(0, 0, rad * 0.85, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = `rgba(155, 232, 88, ${(0.65 + 0.35 * flick).toFixed(2)})`;
+          ctx.beginPath(); ctx.arc(rad * 0.15, 0, rad * 0.48, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#e8ffbd';
+          ctx.beginPath(); ctx.arc(rad * 0.2, 0, rad * 0.2, 0, Math.PI * 2); ctx.fill();
+        } else if (en.kind === 'sand_raider') {
+          // Desert Skimmer: sleek twin-prong sand speeder
+          ctx.fillStyle = `rgba(232, 184, 88, ${(0.8 * flick).toFixed(2)})`;
+          ctx.fillRect(-rad * 1.45, -rad * 0.18, rad * 0.75, rad * 0.36);
+          ctx.fillStyle = '#33291b';
+          ctx.strokeStyle = '#e8b858';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(rad * 1.3, -rad * 0.22); ctx.lineTo(rad * 0.3, -rad * 0.72);
+          ctx.lineTo(-rad * 0.9, -rad * 0.45); ctx.lineTo(-rad * 0.6, 0);
+          ctx.lineTo(-rad * 0.9, rad * 0.45); ctx.lineTo(rad * 0.3, rad * 0.72);
+          ctx.lineTo(rad * 1.3, rad * 0.22); ctx.lineTo(rad * 0.65, 0);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+        } else if (en.kind === 'magma_golem') {
+          // Volcanic Magma Titan: heavy obsidian juggernaut with glowing lava fissures
+          ctx.fillStyle = '#261412';
+          ctx.strokeStyle = '#ff6038';
+          ctx.lineWidth = 2.0;
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const a = (k * Math.PI) / 3;
+            const rr = k % 2 === 0 ? rad * 1.05 : rad * 0.86;
+            if (k === 0) ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+            else ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+          }
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#ff7b38';
+          ctx.beginPath(); ctx.arc(0, 0, rad * 0.46, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff0b0';
+          ctx.beginPath(); ctx.arc(0, 0, rad * 0.22, 0, Math.PI * 2); ctx.fill();
+        } else if (en.kind === 'frost_wraith') {
+          // Cryo Frost Wraith: crystalline cyan crescent + translucent energy shield
+          ctx.fillStyle = '#142936';
+          ctx.strokeStyle = '#7ce8ff';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(rad * 1.15, 0); ctx.lineTo(-rad * 0.3, -rad * 0.95);
+          ctx.lineTo(-rad * 0.85, -rad * 0.35); ctx.lineTo(-rad * 0.2, 0);
+          ctx.lineTo(-rad * 0.85, rad * 0.35); ctx.lineTo(-rad * 0.3, rad * 0.95);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#d6faff';
+          ctx.beginPath(); ctx.arc(rad * 0.15, 0, rad * 0.24, 0, Math.PI * 2); ctx.fill();
+          if (en.shield > 0) {
+            ctx.strokeStyle = 'rgba(124, 232, 255, 0.72)';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath(); ctx.arc(0, 0, rad * 1.18, 0, Math.PI * 2); ctx.stroke();
+          }
+        } else if (en.kind === 'void_reaper') {
+          // Void Reaper: dark-violet twin-scythe phantom
+          ctx.fillStyle = '#180d26';
+          ctx.strokeStyle = '#c87cff';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(rad * 1.25, -rad * 0.35); ctx.lineTo(rad * 0.1, -rad * 1.05);
+          ctx.lineTo(-rad * 0.85, -rad * 0.55); ctx.lineTo(-rad * 0.45, 0);
+          ctx.lineTo(-rad * 0.85, rad * 0.55); ctx.lineTo(rad * 0.1, rad * 1.05);
+          ctx.lineTo(rad * 1.25, rad * 0.35); ctx.lineTo(rad * 0.4, 0);
+          ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#e5a8ff';
+          ctx.beginPath(); ctx.arc(0, 0, rad * 0.32 * flick, 0, Math.PI * 2); ctx.fill();
+        } else {
+          // Cruiser Dreadnought: rotating violet energy ring + forward plasma prow + twin engines
+          ctx.fillStyle = `rgba(217, 92, 255, ${(0.8 * flick).toFixed(2)})`;
+          ctx.fillRect(-rad * (1.3 + 0.28 * flick), -rad * 0.48, rad * 0.65, rad * 0.26);
+          ctx.fillRect(-rad * (1.3 + 0.28 * flick), rad * 0.22, rad * 0.65, rad * 0.26);
+
+          // Main dreadnought fuselage
+          ctx.fillStyle = '#221a30';
+          ctx.strokeStyle = '#d95cff';
+          ctx.lineWidth = 1.9;
+          ctx.beginPath();
+          ctx.moveTo(rad * 1.25, 0);
+          ctx.lineTo(rad * 0.45, -rad * 0.75);
+          ctx.lineTo(-rad * 0.65, -rad * 0.92);
+          ctx.lineTo(-rad * 0.95, -rad * 0.35);
+          ctx.lineTo(-rad * 0.95, rad * 0.35);
+          ctx.lineTo(-rad * 0.65, rad * 0.92);
+          ctx.lineTo(rad * 0.45, rad * 0.75);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+
+          // Rotating energy shield ring
+          ctx.save();
+          ctx.rotate(t * 2.2);
+          ctx.strokeStyle = 'rgba(229, 148, 255, 0.85)';
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash([rad * 0.45, rad * 0.25]);
+          ctx.beginPath(); ctx.arc(0, 0, rad * 0.56, 0, Math.PI * 2); ctx.stroke();
+          ctx.restore();
+
+          // Glowing plasma core & cannon tip
+          ctx.fillStyle = '#e594ff';
+          ctx.beginPath(); ctx.arc(0, 0, rad * 0.28, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.arc(rad * 0.95, 0, rad * 0.14, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+
+        // Crisp HP bar above enemy
+        const pct = Math.max(0, Math.min(1, en.hp / en.maxHp));
+        const bw = Math.max(20, rad * 2.3);
+        ctx.fillStyle = 'rgba(12, 14, 18, 0.88)';
+        ctx.fillRect(p.x - bw / 2, p.y - rad - 9, bw, 3.8);
+        ctx.fillStyle = pct > 0.45 ? en.col : '#ffaa44';
+        ctx.fillRect(p.x - bw / 2, p.y - rad - 9, bw * pct, 3.8);
+      }
+      ctx.restore();
+    }
+
+    // Damaged building HP bars
+    for (const e of State.entities.values()) {
+      if (e.hp === undefined) continue;
+      const maxHp = getEntityMaxHp(e);
+      if (e.hp >= maxHp - 0.5) continue;
+      if (e.x + e.size < minX || e.x > maxX || e.y + e.size < minY || e.y > maxY) continue;
+      const ep = Cam.w2s(e.x, e.y);
+      const ew = e.size * ts;
+      const pct = Math.max(0, Math.min(1, e.hp / maxHp));
+      ctx.fillStyle = 'rgba(12, 14, 18, 0.88)';
+      ctx.fillRect(ep.x + 2, ep.y - 6, ew - 4, 4);
+      ctx.fillStyle = pct > 0.5 ? '#6be09a' : pct > 0.25 ? '#f0a943' : '#e85656';
+      ctx.fillRect(ep.x + 2, ep.y - 6, (ew - 4) * pct, 4);
+    }
+
     // 6.1. Bottleneck / Flux Overlay [B]
     if (State.bottleneckOverlay) {
       const palette = {
@@ -1500,7 +1837,7 @@ export const Render = {
       this.drawSorterPlacementPreview(mouseWorld, ts);
       return;
     }
-    if (isBeltType(State.tool) && State.beltAnchor) {
+    if ((isBeltType(State.tool) || isWallType(State.tool)) && State.beltAnchor) {
       this.drawBeltPathPreview(mouseWorld, ts);
       return;
     }
@@ -3084,6 +3421,94 @@ export const Render = {
           ctx.beginPath(); ctx.arc(cx, cy, ts * 0.30, 0, Math.PI * 2); ctx.fill();
           ctx.fillStyle = active ? '#e6f8ff' : '#58697d';
           ctx.beginPath(); ctx.arc(cx, cy, ts * 0.13, 0, Math.PI * 2); ctx.fill();
+        } else if (fam === 'wall') {
+          // Armored defensive wall top plating (MK1 steel / MK2 golden-alloy reinforced)
+          const isMk2 = e.type === 'wall2';
+          ctx.fillStyle = isMk2 ? '#594a3d' : '#4e5868';
+          ctx.fillRect(p.x + 3, p.y + 3, w - 6, h - 6);
+          ctx.strokeStyle = isMk2 ? '#f0a943' : '#9aa7bc';
+          ctx.lineWidth = isMk2 ? 1.6 : 1.2;
+          ctx.strokeRect(p.x + 3.5, p.y + 3.5, w - 7, h - 7);
+        } else if (fam === 'turret_cryo') {
+          const defT = BUILDINGS.turret_cryo;
+          if (State.selectedId === e.id || State.tool === 'turret_cryo') {
+            ctx.save();
+            ctx.fillStyle = 'rgba(124, 232, 255, 0.07)';
+            ctx.strokeStyle = 'rgba(124, 232, 255, 0.55)';
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath(); ctx.arc(cx, cy, (defT?.range || 9.5) * ts, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.restore();
+          }
+          ctx.strokeStyle = '#7ce8ff';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.58, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = e.powered ? '#a8f2ff' : '#3a5566';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.28, 0, Math.PI * 2); ctx.fill();
+        } else if (fam === 'shield_gen') {
+          const defS = BUILDINGS.shield_gen;
+          const active = e.powered && !e.paused && (e.shieldHp || 0) > 10;
+          if (active || State.selectedId === e.id || State.tool === 'shield_gen') {
+            const radPx = (defS?.shieldR || 11) * ts;
+            ctx.save();
+            ctx.fillStyle = e.shieldHitFlash > 0 ? 'rgba(124, 232, 255, 0.16)' : 'rgba(94, 201, 242, 0.05)';
+            ctx.strokeStyle = active ? 'rgba(94, 201, 242, 0.45)' : 'rgba(94, 201, 242, 0.25)';
+            ctx.lineWidth = e.shieldHitFlash > 0 ? 2.5 : 1.4;
+            ctx.beginPath(); ctx.arc(cx, cy, radPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.restore();
+          }
+          ctx.fillStyle = active ? '#7cd2f5' : '#314459';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.45, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#e6f9ff';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.18, 0, Math.PI * 2); ctx.fill();
+        } else if (fam === 'combat_hangar') {
+          ctx.fillStyle = '#121922';
+          ctx.fillRect(p.x + 5, p.y + 6, w - 10, h - 12);
+          ctx.strokeStyle = e.powered ? '#6be09a' : '#4a5a68';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(p.x + 5.5, p.y + 6.5, w - 11, h - 13);
+          ctx.fillStyle = '#7cd2f5';
+          ctx.beginPath(); ctx.moveTo(cx, cy - ts * 0.42); ctx.lineTo(cx + ts * 0.36, cy + ts * 0.34); ctx.lineTo(cx, cy + ts * 0.15); ctx.lineTo(cx - ts * 0.36, cy + ts * 0.34); ctx.closePath(); ctx.fill();
+        } else if (fam === 'turret_gun' || fam === 'turret_laser' || fam === 'turret_plasma') {
+          const isLaser = fam === 'turret_laser';
+          const isPlasma = fam === 'turret_plasma';
+          const col = isPlasma ? '#ff6b9d' : isLaser ? '#66e6ff' : '#e0a34a';
+          const defT = BUILDINGS[e.type];
+          if (State.selectedId === e.id || State.tool === e.type) {
+            const radPx = (defT?.range || 9) * ts;
+            ctx.save();
+            ctx.fillStyle = isPlasma ? 'rgba(255, 107, 157, 0.06)' : isLaser ? 'rgba(102, 230, 255, 0.06)' : 'rgba(224, 163, 74, 0.06)';
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 1.4;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath(); ctx.arc(cx, cy, radPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.restore();
+          }
+          ctx.fillStyle = '#1b1f29';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.56, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          // Rotating barrel / emitter
+          ctx.save();
+          ctx.translate(cx, cy);
+          ctx.rotate(e.turretAngle || -Math.PI / 2);
+          if (isPlasma) {
+            ctx.fillStyle = '#ff9c47';
+            ctx.fillRect(0, -ts * 0.17, ts * 0.68, ts * 0.34);
+            ctx.fillStyle = '#ffe6b8';
+            ctx.beginPath(); ctx.arc(ts * 0.64, 0, ts * 0.14, 0, Math.PI * 2); ctx.fill();
+          } else if (isLaser) {
+            ctx.fillStyle = e.firingTimer > 0 ? '#ff66c4' : '#66e6ff';
+            ctx.fillRect(0, -ts * 0.12, ts * 0.68, ts * 0.24);
+          } else {
+            ctx.fillStyle = '#d4dce6';
+            ctx.fillRect(0, -ts * 0.18, ts * 0.64, ts * 0.11);
+            ctx.fillRect(0, ts * 0.07, ts * 0.64, ts * 0.11);
+          }
+          ctx.restore();
+          ctx.fillStyle = col;
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.22, 0, Math.PI * 2); ctx.fill();
         } else if (fam === 'silo') {
           // Armored tank dome + segmented glowing fill gauge
           ctx.strokeStyle = '#6c7687';

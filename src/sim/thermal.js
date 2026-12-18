@@ -1,8 +1,8 @@
-import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=97';
-import { heatIdx } from '../core/math.js?v=97';
-import { State } from '../core/state.js?v=97';
-import { getEntityModuleEffects } from './modules.js?v=97';
-import { getPlanetAnomalyBonuses } from './anomalies.js?v=97';
+import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=105';
+import { heatIdx } from '../core/math.js?v=105';
+import { State } from '../core/state.js?v=105';
+import { getEntityModuleEffects } from './modules.js?v=105';
+import { getPlanetAnomalyBonuses } from './anomalies.js?v=105';
 
 export function getThermalEff(temp) {
   const anom = getPlanetAnomalyBonuses();

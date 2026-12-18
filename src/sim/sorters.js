@@ -1,18 +1,18 @@
-import { AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=97';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=97';
-import { BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=97';
-import { RECIPES } from '../data/recipes.js?v=97';
-import { keyXY } from '../core/math.js?v=97';
-import { State } from '../core/state.js?v=97';
-import { getAt, ensureOrbitalLogistics } from './entities.js?v=97';
-import { canInsert, insert, extract, listExtractableItems } from './inventory.js?v=97';
-import { collectBeltLineEntities } from './manual.js?v=97';
-import { recordHistoryOp } from './history.js?v=97';
+import { AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=105';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=105';
+import { BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=105';
+import { RECIPES } from '../data/recipes.js?v=105';
+import { keyXY } from '../core/math.js?v=105';
+import { State } from '../core/state.js?v=105';
+import { getAt, ensureOrbitalLogistics } from './entities.js?v=105';
+import { canInsert, insert, extract, listExtractableItems } from './inventory.js?v=105';
+import { collectBeltLineEntities } from './manual.js?v=105';
+import { recordHistoryOp } from './history.js?v=105';
 
 export const MAX_SORTER_LEN = 3;
 
 const CONNECTABLE_FAMILIES = new Set([
-  'belt', 'bridge', 'splitter', 'hub', 'silo', 'orbital_hub', 'miner', 'pump', 'furnace', 'assembler', 'chemplant', 'coalgen', 'nuclear'
+  'belt', 'bridge', 'splitter', 'hub', 'silo', 'orbital_hub', 'miner', 'pump', 'furnace', 'assembler', 'chemplant', 'coalgen', 'nuclear', 'turret_gun', 'turret_plasma'
 ]);
 
 export function isSorterEndpoint(ent) {

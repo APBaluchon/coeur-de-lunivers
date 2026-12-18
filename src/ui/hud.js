@@ -1,26 +1,26 @@
-import { ITEMS } from '../data/items.js?v=97';
-import { BUILDINGS, getFamily } from '../data/buildings.js?v=97';
-import { TECH_TREE } from '../data/techTree.js?v=97';
-import { State } from '../core/state.js?v=97';
+import { ITEMS } from '../data/items.js?v=105';
+import { BUILDINGS, getFamily } from '../data/buildings.js?v=105';
+import { TECH_TREE } from '../data/techTree.js?v=105';
+import { State } from '../core/state.js?v=105';
 import {
   getActivePlanet, getGlobalHubCount, getSystemDysonMW, getSpaceVisionLevel, getPlanetDayState
-} from '../core/planets.js?v=97';
-import { Sim } from '../sim/simulation.js?v=97';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=97';
-import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=97';
-import { collectEmpireAlerts } from '../sim/alerts.js?v=97';
-import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=97';
-import { checkAchievements } from '../sim/achievements.js?v=97';
-import { hasReadyContract } from '../sim/contracts.js?v=97';
-import { hasFundableMegaProject } from '../sim/megaprojects.js?v=97';
-import { Atlas } from '../render/atlas.js?v=97';
-import { canvas } from '../render/camera.js?v=97';
-import { SFX } from '../audio/sfx.js?v=97';
-import { Music } from '../audio/music.js?v=97';
-import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=97';
-import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=97';
-import { morphInnerHtml } from './domMorph.js?v=97';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=97';
+} from '../core/planets.js?v=105';
+import { Sim } from '../sim/simulation.js?v=105';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=105';
+import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=105';
+import { collectEmpireAlerts } from '../sim/alerts.js?v=105';
+import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=105';
+import { checkAchievements } from '../sim/achievements.js?v=105';
+import { hasReadyContract } from '../sim/contracts.js?v=105';
+import { hasFundableMegaProject } from '../sim/megaprojects.js?v=105';
+import { Atlas } from '../render/atlas.js?v=105';
+import { canvas } from '../render/camera.js?v=105';
+import { SFX } from '../audio/sfx.js?v=105';
+import { Music } from '../audio/music.js?v=105';
+import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=105';
+import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=105';
+import { morphInnerHtml } from './domMorph.js?v=105';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=105';
 
 export function toast(msg) {
   const box = document.getElementById('toast-box');
@@ -107,6 +107,17 @@ export function getCatItems(cat) {
       { ...BUILDINGS.nuclear,     key: '7' },
       { ...BUILDINGS.radiator,    key: '8' },
       { ...BUILDINGS.dyson_receiver, key: '9' }
+    ];
+  }
+  if (cat === 5) {
+    return [
+      { group: 'wall', label: 'Mur Blindé', key: '1', tiers: [BUILDINGS.wall, BUILDINGS.wall2] },
+      { ...BUILDINGS.turret_gun, key: '2' },
+      { ...BUILDINGS.turret_laser, key: '3' },
+      { ...BUILDINGS.turret_cryo, key: '4' },
+      { ...BUILDINGS.turret_plasma, key: '5' },
+      { ...BUILDINGS.shield_gen, key: '6' },
+      { ...BUILDINGS.combat_hangar, key: '7' }
     ];
   }
   return [
@@ -210,7 +221,8 @@ export function renderDock() {
     { id: 1, name: '1. Logistique' },
     { id: 2, name: '2. Production' },
     { id: 3, name: '3. Énergie & Thermique' },
-    { id: 4, name: '4. Stockage & Outils' }
+    { id: 4, name: '4. Stockage & Outils' },
+    { id: 5, name: '5. Défense' }
   ];
 
   const catWrap = document.getElementById('dock-cats');

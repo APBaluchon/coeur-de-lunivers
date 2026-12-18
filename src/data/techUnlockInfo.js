@@ -1,6 +1,6 @@
-import { ITEMS } from './items.js?v=97';
-import { BUILDINGS } from './buildings.js?v=97';
-import { RECIPES } from './recipes.js?v=97';
+import { ITEMS } from './items.js?v=105';
+import { BUILDINGS } from './buildings.js?v=105';
+import { RECIPES } from './recipes.js?v=105';
 
 const CAT_LABELS = {
   1: 'Cat. 1 Logistique',

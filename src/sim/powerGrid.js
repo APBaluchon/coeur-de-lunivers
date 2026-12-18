@@ -1,13 +1,13 @@
-import { FIXED_DT } from '../data/constants.js?v=97';
-import { BUILDINGS } from '../data/buildings.js?v=97';
-import { getSystem } from '../core/universeGen.js?v=97';
-import { getPlanetDayState } from '../core/planets.js?v=97';
-import { State } from '../core/state.js?v=97';
-import { subInv } from './inventory.js?v=97';
-import { recordCons } from './prodStats.js?v=97';
-import { getEntityModuleEffects } from './modules.js?v=97';
-import { getPlanetAnomalyBonuses } from './anomalies.js?v=97';
-import { getMegaProjectBonuses } from './megaprojects.js?v=97';
+import { FIXED_DT } from '../data/constants.js?v=105';
+import { BUILDINGS } from '../data/buildings.js?v=105';
+import { getSystem } from '../core/universeGen.js?v=105';
+import { getPlanetDayState } from '../core/planets.js?v=105';
+import { State } from '../core/state.js?v=105';
+import { subInv } from './inventory.js?v=105';
+import { recordCons } from './prodStats.js?v=105';
+import { getEntityModuleEffects } from './modules.js?v=105';
+import { getPlanetAnomalyBonuses } from './anomalies.js?v=105';
+import { getMegaProjectBonuses } from './megaprojects.js?v=105';
 
 export function getGeothermalMult(ambientTemp = 20) {
   return +Math.max(0.15, (ambientTemp + 30) / 50).toFixed(2);
@@ -294,7 +294,11 @@ export function updatePowerGrid(dt, planetMeta = null) {
     e.powered = ok;
     if (ok && !e.paused) {
       const mFx = getEntityModuleEffects(e);
-      demandMW += def.powerMW * mFx.powerMult * (State.diffPowerMult || 1) * (e.active ? 1.0 : 0.05);
+      if ((e.type === 'turret_laser' || e.type === 'turret_plasma') && e.firingTimer > 0 && def.firePowerMW) {
+        demandMW += (def.powerMW + def.firePowerMW) * (State.diffPowerMult || 1);
+      } else {
+        demandMW += def.powerMW * mFx.powerMult * (State.diffPowerMult || 1) * (e.active ? 1.0 : 0.05);
+      }
     }
   }
 

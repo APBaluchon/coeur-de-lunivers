@@ -1,39 +1,40 @@
-import { DIR_NAME, DX, DY } from '../data/constants.js?v=97';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=97';
+import { DIR_NAME, DX, DY } from '../data/constants.js?v=105';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=105';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=97';
-import { RECIPES } from '../data/recipes.js?v=97';
-import { keyXY } from '../core/math.js?v=97';
-import { State } from '../core/state.js?v=97';
-import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=97';
-import { getBody } from '../core/universeGen.js?v=97';
+} from '../data/buildings.js?v=105';
+import { RECIPES } from '../data/recipes.js?v=105';
+import { keyXY } from '../core/math.js?v=105';
+import { State } from '../core/state.js?v=105';
+import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=105';
+import { getBody } from '../core/universeGen.js?v=105';
 import {
   CARGO_FUEL_ITEMS, BATCH_CHOICES, countBusyCargos
-} from '../sim/spaceLogistics.js?v=97';
-import { Sim } from '../sim/simulation.js?v=97';
+} from '../sim/spaceLogistics.js?v=105';
+import { Sim } from '../sim/simulation.js?v=105';
 import {
   getSplitterPorts, ensureSiloLogistics, toggleSiloItem, getSiloItemLimit, setSiloItemLimit,
   getEffectiveSiloCap, setSiloMaxCap, getDroneMinBatch, setDroneMinBatch,
   ensureOrbitalLogistics, toggleOrbitalItem, getOrbitalItemLimit, setOrbitalItemLimit
-} from '../sim/entities.js?v=97';
-import { listExtractableItems } from '../sim/inventory.js?v=97';
-import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=97';
+} from '../sim/entities.js?v=105';
+import { listExtractableItems } from '../sim/inventory.js?v=105';
+import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=105';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate, formatNum
-} from '../sim/metrics.js?v=97';
-import { getEntityDiagnostics } from '../sim/diagnostics.js?v=97';
-import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=97';
+} from '../sim/metrics.js?v=105';
+import { getEntityDiagnostics } from '../sim/diagnostics.js?v=105';
+import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=105';
 import {
   ANOMALY_DEFS, ensurePlanetAnomalies, getAnomalyActivationState, activateAnomaly
-} from '../sim/anomalies.js?v=97';
-import { copySelectionToBlueprint } from '../sim/blueprints.js?v=97';
-import { SFX } from '../audio/sfx.js?v=97';
-import { Atlas } from '../render/atlas.js?v=97';
-import { toast, syncButtons, setCat, setTool } from './hud.js?v=97';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=97';
-import { triggerTutorial } from './tutorials.js?v=97';
-import { morphInnerHtml } from './domMorph.js?v=97';
+} from '../sim/anomalies.js?v=105';
+import { getEntityMaxHp } from '../sim/raids.js?v=105';
+import { copySelectionToBlueprint } from '../sim/blueprints.js?v=105';
+import { SFX } from '../audio/sfx.js?v=105';
+import { Atlas } from '../render/atlas.js?v=105';
+import { toast, syncButtons, setCat, setTool } from './hud.js?v=105';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=105';
+import { triggerTutorial } from './tutorials.js?v=105';
+import { morphInnerHtml } from './domMorph.js?v=105';
 
 let onHudRefresh = null;
 let onOpenCodex = null;
@@ -1666,6 +1667,37 @@ export function renderInspector() {
         ? `<div style="font-size:11px;color:var(--warn);line-height:1.4;margin-top:4px;">Aucun anneau de Dyson autour de cette étoile. Ouvre la <b>Carte Spatiale [M]</b> et clique sur l'étoile pour lancer des anneaux !</div>`
         : ''}
       <button type="button" class="btn" style="width:100%;justify-content:center;font-size:11px;margin-top:4px;" data-action="open-space">Ouvrir Carte Spatiale [M]</button>
+    </div>`;
+  }
+
+  if (['wall', 'wall2', 'turret_gun', 'turret_laser', 'turret_cryo', 'turret_plasma', 'shield_gen', 'combat_hangar'].includes(e.type)) {
+    const maxHp = getEntityMaxHp(e);
+    const hp = Math.round(e.hp ?? maxHp);
+    const pct = Math.round((hp / maxHp) * 100);
+    const ammoTotal = (e.inv?.ammo || 0) + (e.inv?.ammo_ap || 0) + (e.inv?.ammo_u || 0);
+    html += `<div class="insp-card" style="border-color:${e.type === 'turret_laser' || e.type === 'shield_gen' ? '#66e6ff' : e.type === 'turret_plasma' ? '#ff6b9d' : '#e0a34a'};">
+      <div class="section-lbl"><span>Défense Planétaire</span><span style="font-family:var(--font-mono);color:var(--ok);">${hp} / ${maxHp} PV</span></div>
+      <div class="bar-bg" style="margin-bottom:6px;"><div class="bar-fill" style="width:${pct}%;background:${pct > 50 ? 'var(--ok)' : 'var(--warn)'};"></div></div>
+      ${e.type === 'turret_gun' ? `
+        <div class="detail-row"><span>Portée / Cadence</span><span>${def.range} cases · ${def.fireRate}/s</span></div>
+        <div class="detail-row"><span>Munitions (Std / Perf / Uran)</span><b style="color:${ammoTotal > 0 ? 'var(--ok)' : 'var(--warn)'};">${e.inv?.ammo || 0} / ${e.inv?.ammo_ap || 0} / ${e.inv?.ammo_u || 0}</b></div>
+        <div style="font-size:11px;color:var(--text-2);margin-top:4px;">Accepte Munitions (18), Perforantes (36) et Uranium (68).</div>
+      ` : e.type === 'turret_laser' ? `
+        <div class="detail-row"><span>Portée / Dégâts</span><span>${def.range} cases · ${def.dmg} × ${def.fireRate}/s</span></div>
+        <div class="detail-row"><span>Conso veille / tir</span><span>${def.powerMW} MW / ${(def.powerMW + def.firePowerMW).toFixed(1)} MW</span></div>
+      ` : e.type === 'turret_cryo' ? `
+        <div class="detail-row"><span>Rayon Cryo</span><span>${def.range} cases (-50% vitesse ennemis)</span></div>
+        <div style="font-size:11px;color:var(--text-2);margin-top:4px;">Ralentit automatiquement tous les ennemis dans son champ glacial.</div>
+      ` : e.type === 'turret_plasma' ? `
+        <div class="detail-row"><span>Portée / Zone AoE</span><span>${def.range} cases · rayon ${def.splashR}</span></div>
+        <div class="detail-row"><span>Dégâts de zone</span><span>${def.dmg} (×1.85 avec Cellule Plasma)</span></div>
+      ` : e.type === 'shield_gen' ? `
+        <div class="detail-row"><span>Bouclier actif</span><b style="color:#5ec9f2;">${Math.round(e.shieldHp || 0)} / ${def.maxShield}</b></div>
+        <div class="detail-row"><span>Rayon du dôme</span><span>${def.shieldR} cases</span></div>
+      ` : e.type === 'combat_hangar' ? `
+        <div class="detail-row"><span>Escadrille déployée</span><b style="color:var(--ok);">${def.maxFighters} Chasseurs autonomes</b></div>
+        <div style="font-size:11px;color:var(--text-2);margin-top:4px;">Intercepte automatiquement les raids partout sur la planète !</div>
+      ` : `<div style="font-size:11.5px;color:var(--text-2);">${e.type === 'wall2' ? 'Mur MK2 renforcé : renvoie 12 dégâts au corps-à-corps !' : 'Bloque et ralentit les unités ennemies pendant les raids.'}</div>`}
     </div>`;
   }
 

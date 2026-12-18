@@ -17,6 +17,10 @@ export const ITEMS = {
   fe_p:       { id: 'fe_p',       sym: 'Pl.Fer',  name: 'Plaque de Fer',          color: '#bcc4cc', hi: '#eef2f5' },
   cu_p:       { id: 'cu_p',       sym: 'Pl.Cu',   name: 'Plaque de Cuivre',       color: '#c98a6b', hi: '#ebbfa9' },
   gear:       { id: 'gear',       sym: 'Engr.',   name: 'Engrenage',              color: '#9da1a8', hi: '#d9dce0' },
+  ammo:         { id: 'ammo',         sym: 'Mun.',    name: 'Munitions',              color: '#e0a34a', hi: '#ffe0a3' },
+  ammo_ap:      { id: 'ammo_ap',      sym: 'Mun.P',   name: 'Munitions Perforantes',  color: '#ff8a3d', hi: '#ffd4b0' },
+  ammo_u:       { id: 'ammo_u',       sym: 'Mun.U',   name: 'Munitions Uranium',      color: '#78f065', hi: '#d4ffc7' },
+  hostile_core: { id: 'hostile_core', sym: 'Noy.H',   name: 'Noyau Hostile',          color: '#ff4769', hi: '#ffb3c2' },
   steel:      { id: 'steel',      sym: 'Acier',   name: 'Acier (Fe+C)',           color: '#737982', hi: '#adb4bd' },
 
   // Era 2 — Silicium & Hydro

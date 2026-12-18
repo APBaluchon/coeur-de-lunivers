@@ -1,22 +1,22 @@
-import { WORLD_R } from '../data/constants.js?v=97';
-import { isLiquidResource } from '../data/items.js?v=97';
-import { BUILDINGS, isSorterType, isMinerType, isAssemblerType } from '../data/buildings.js?v=97';
-import { RECIPES } from '../data/recipes.js?v=97';
-import { syncUnlocksFromTech } from '../data/techTree.js?v=97';
-import { BIOMES } from '../data/universe.js?v=97';
-import { keyXY } from './math.js?v=97';
-import { State, resetState, applyDifficultyPreset } from './state.js?v=97';
-import { generateUniverse, getBody, getSystem } from './universeGen.js?v=97';
+import { WORLD_R } from '../data/constants.js?v=105';
+import { isLiquidResource } from '../data/items.js?v=105';
+import { BUILDINGS, isSorterType, isMinerType, isAssemblerType } from '../data/buildings.js?v=105';
+import { RECIPES } from '../data/recipes.js?v=105';
+import { syncUnlocksFromTech } from '../data/techTree.js?v=105';
+import { BIOMES } from '../data/universe.js?v=105';
+import { keyXY } from './math.js?v=105';
+import { State, resetState, applyDifficultyPreset } from './state.js?v=105';
+import { generateUniverse, getBody, getSystem } from './universeGen.js?v=105';
 import {
   getActivePlanet, bindPlanetToState, syncStateBackToPlanet, expandPlanetOuterOres
-} from './planets.js?v=97';
-import { spawnDrones } from '../sim/drones.js?v=97';
-import { addInv } from '../sim/inventory.js?v=97';
-import { createInitialWeather } from './weather.js?v=97';
-import { createProdStats } from '../sim/prodStats.js?v=97';
-import { serializeZones, deserializeZones } from '../sim/zones.js?v=97';
-import { clearAllHistory } from '../sim/history.js?v=97';
-import { ensurePlanetAnomalies } from '../sim/anomalies.js?v=97';
+} from './planets.js?v=105';
+import { spawnDrones } from '../sim/drones.js?v=105';
+import { addInv } from '../sim/inventory.js?v=105';
+import { createInitialWeather } from './weather.js?v=105';
+import { createProdStats } from '../sim/prodStats.js?v=105';
+import { serializeZones, deserializeZones } from '../sim/zones.js?v=105';
+import { clearAllHistory } from '../sim/history.js?v=105';
+import { ensurePlanetAnomalies } from '../sim/anomalies.js?v=105';
 
 function serializePlanet(p) {
   return {
@@ -45,7 +45,14 @@ function serializePlanet(p) {
     sorters: Array.from(p.sorters.values()),
     ghosts: Array.from(p.ghosts.values()),
     zones: serializeZones(p.zones),
-    anomalies: Array.isArray(p.anomalies) ? p.anomalies : []
+    anomalies: Array.isArray(p.anomalies) ? p.anomalies : [],
+    raid: p.raid ? {
+      timer: p.raid.timer ?? 420,
+      wavesCleared: p.raid.wavesCleared || 0,
+      flank: p.raid.flank || 0,
+      warningFired: Boolean(p.raid.warningFired),
+      outposts: Array.isArray(p.raid.outposts) ? p.raid.outposts : []
+    } : null
   };
 }
 
@@ -87,6 +94,18 @@ function restorePlanetData(pd) {
     particles: [],
     zones: deserializeZones(pd.zones),
     anomalies: Array.isArray(pd.anomalies) ? pd.anomalies.map(a => ({ ...a, cost: { ...(a.cost || {}) } })) : [],
+    raid: pd.raid ? {
+      timer: pd.raid.timer ?? 420,
+      wavesCleared: pd.raid.wavesCleared || 0,
+      flank: pd.raid.flank || 0,
+      warningFired: Boolean(pd.raid.warningFired),
+      outposts: Array.isArray(pd.raid.outposts) ? pd.raid.outposts.map(o => ({ ...o })) : [],
+      enemies: [],
+      fighters: [],
+      projectiles: [],
+      explosions: [],
+      destroyedQueue: []
+    } : null,
     hubId: pd.hubId,
     pylonLinks: [],
     powerGen: 2.0,
@@ -284,6 +303,8 @@ export const SaveSys = {
       contractScore: State.contractScore || 0,
       contractBonusMult: State.contractBonusMult || 1.0,
       megaProjects: State.megaProjects || { orbital_ring: 0, stargate: 0, stellar_engine: 0 },
+      milUpgrades: State.milUpgrades || { dmg: 0, range: 0, hp: 0 },
+      raidsEnabledOverride: State.raidsEnabledOverride ?? null,
       seenTutorials: State.seenTutorials,
       tutorialsEnabled: State.tutorialsEnabled,
       pinnedTechId: State.pinnedTechId,
@@ -348,6 +369,10 @@ export const SaveSys = {
       State.megaProjects = (d.megaProjects && typeof d.megaProjects === 'object')
         ? { orbital_ring: 0, stargate: 0, stellar_engine: 0, ...d.megaProjects }
         : { orbital_ring: 0, stargate: 0, stellar_engine: 0 };
+      State.milUpgrades = (d.milUpgrades && typeof d.milUpgrades === 'object')
+        ? { dmg: 0, range: 0, hp: 0, ...d.milUpgrades }
+        : { dmg: 0, range: 0, hp: 0 };
+      State.raidsEnabledOverride = d.raidsEnabledOverride !== undefined ? d.raidsEnabledOverride : null;
       State.seenTutorials = (d.seenTutorials && typeof d.seenTutorials === 'object') ? { ...d.seenTutorials } : {};
       State.tutorialsEnabled = d.tutorialsEnabled !== undefined ? Boolean(d.tutorialsEnabled) : true;
       State.pinnedTechId = d.pinnedTechId !== undefined ? d.pinnedTechId : 's1_2';
