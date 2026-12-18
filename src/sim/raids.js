@@ -1,13 +1,21 @@
-import { WORLD_R } from '../data/constants.js?v=105';
-import { ITEMS } from '../data/items.js?v=105';
-import { BUILDINGS, isBeltType } from '../data/buildings.js?v=105';
-import { State } from '../core/state.js?v=105';
-import { getActivePlanet } from '../core/planets.js?v=105';
-import { getHub, removeEntity, placeGhost } from './entities.js?v=105';
-import { addInv, subInv } from './inventory.js?v=105';
-import { captureEntityBpMeta } from './history.js?v=105';
+import { WORLD_R } from '../data/constants.js?v=111';
+import { ITEMS } from '../data/items.js?v=111';
+import { BUILDINGS, isBeltType } from '../data/buildings.js?v=111';
+import { State } from '../core/state.js?v=111';
+import { getActivePlanet } from '../core/planets.js?v=111';
+import { getHub, getAt, removeEntity, placeGhost } from './entities.js?v=111';
+import { addInv, subInv } from './inventory.js?v=111';
+import { captureEntityBpMeta } from './history.js?v=111';
 
 export const FLANK_NAMES = ['Nord', 'Est', 'Sud', 'Ouest'];
+
+export const RAID_TACTICS = {
+  frontal:  { id: 'frontal',  name: 'Assaut Frontal',     desc: 'Vague équilibrée en formation sur un flanc.' },
+  pincer:   { id: 'pincer',   name: 'Attaque en Pince',   desc: 'Assaut coordonné sur 2 flancs simultanément !' },
+  commando: { id: 'commando', name: 'Commando Rapide',    desc: 'Escouade légère et rapide visant tes points faibles.' },
+  siege:    { id: 'siege',    name: 'Siège Lourd',        desc: 'Unités blindées et Croiseurs en formation lourde.' }
+};
+const TACTIC_IDS = Object.keys(RAID_TACTICS);
 
 export const MIL_UPGRADE_DEFS = {
   dmg:   { id: 'dmg',   name: 'Puissance de Feu',  desc: '+20% dégâts des Tourelles & Chasseurs', baseCost: 2, stepCost: 2, multPerLvl: 0.20 },
@@ -16,15 +24,15 @@ export const MIL_UPGRADE_DEFS = {
 };
 
 const ENEMY_ARCHETYPES = {
-  scout:       { name: 'Éclaireur',       hp: 55,  speed: 3.4, dmg: 9,  range: 1.4, cd: 0.9,  col: '#ff5c6c', r: 0.34 },
-  breaker:     { name: 'Briseur',         hp: 155, speed: 2.0, dmg: 22, range: 1.7, cd: 1.35, col: '#ff8e47', r: 0.48 },
-  cruiser:     { name: 'Croiseur',        hp: 340, speed: 1.4, dmg: 28, range: 5.5, cd: 1.6,  col: '#d95cff', r: 0.65 },
+  scout:       { name: 'Éclaireur',       hp: 85,  speed: 3.4, dmg: 10, range: 1.4, cd: 0.9,  col: '#ff5c6c', r: 0.34 },
+  breaker:     { name: 'Briseur',         hp: 260, speed: 2.0, dmg: 26, range: 1.7, cd: 1.2,  col: '#ff8e47', r: 0.48 },
+  cruiser:     { name: 'Croiseur',        hp: 680, speed: 1.4, dmg: 38, range: 5.5, cd: 1.35, col: '#d95cff', r: 0.65 },
   // Biome-exclusive enemies
-  sapper:      { name: 'Drone Sapeur',    hp: 65,  speed: 3.1, dmg: 65, range: 1.4, cd: 0.5,  col: '#9be858', r: 0.38, suicide: true },
-  sand_raider: { name: 'Raid des Sables', hp: 80,  speed: 4.9, dmg: 14, range: 1.6, cd: 0.75, col: '#e8b858', r: 0.38, huntExtractors: true },
-  magma_golem: { name: 'Titan de Magma',  hp: 290, speed: 1.5, dmg: 30, range: 1.9, cd: 1.5,  col: '#ff6038', r: 0.58, laserResist: 0.65, cryoVuln: 1.5 },
-  frost_wraith:{ name: 'Spectre Glacial', hp: 145, speed: 2.6, dmg: 20, range: 4.0, cd: 1.25, col: '#7ce8ff', r: 0.46, cryoImmune: true, shieldRatio: 0.45 },
-  void_reaper: { name: 'Faucheur du Vide',hp: 260, speed: 2.4, dmg: 32, range: 3.6, cd: 1.2,  col: '#b86bff', r: 0.54, blinkCd: 4.5, bonusCores: 2 }
+  sapper:      { name: 'Drone Sapeur',    hp: 95,  speed: 3.1, dmg: 82, range: 1.4, cd: 0.5,  col: '#9be858', r: 0.38, suicide: true },
+  sand_raider: { name: 'Raid des Sables', hp: 120, speed: 4.8, dmg: 15, range: 1.6, cd: 0.8,  col: '#e8b858', r: 0.38, huntExtractors: true },
+  magma_golem: { name: 'Titan de Magma',  hp: 460, speed: 1.5, dmg: 34, range: 1.9, cd: 1.35, col: '#ff6038', r: 0.58, laserResist: 0.65, cryoVuln: 1.5 },
+  frost_wraith:{ name: 'Spectre Glacial', hp: 210, speed: 2.5, dmg: 24, range: 4.0, cd: 1.2,  col: '#7ce8ff', r: 0.46, cryoImmune: true, shieldRatio: 0.52 },
+  void_reaper: { name: 'Faucheur du Vide',hp: 380, speed: 2.4, dmg: 36, range: 3.6, cd: 1.2,  col: '#b86bff', r: 0.54, blinkCd: 4.5, bonusCores: 2 }
 };
 
 export const BIOME_ENEMY_INFO = {
@@ -165,14 +173,21 @@ export function ensurePlanetRaidState(planet = getActivePlanet()) {
       timer: 420,
       wavesCleared: 0,
       flank: Math.floor(Math.random() * 4),
+      tactic: 'frontal',
       warningFired: false,
       enemies: [],
       fighters: [],
       projectiles: [],
       explosions: [],
       destroyedQueue: [],
-      outposts: generatePlanetOutposts(planet)
+      outposts: generatePlanetOutposts(planet),
+      breachPoint: null,
+      aiMemory: { flankDeaths: [0, 0, 0, 0], dmgBySource: { gun: 0, laser: 0, plasma: 0 }, wallHits: 0 }
     };
+  }
+  if (!planet.raid.tactic || !RAID_TACTICS[planet.raid.tactic]) planet.raid.tactic = 'frontal';
+  if (!planet.raid.aiMemory) {
+    planet.raid.aiMemory = { flankDeaths: [0, 0, 0, 0], dmgBySource: { gun: 0, laser: 0, plasma: 0 }, wallHits: 0 };
   }
   if (!Array.isArray(planet.raid.enemies)) planet.raid.enemies = [];
   if (!Array.isArray(planet.raid.fighters)) planet.raid.fighters = [];
@@ -246,6 +261,7 @@ function spawnEnemy(raid, kind, flank, threatLevel, idx) {
   raid.enemies.push({
     id: State.nextId++,
     kind,
+    flank,
     x: pos.x,
     y: pos.y,
     hp: maxHp,
@@ -258,33 +274,90 @@ function spawnEnemy(raid, kind, flank, threatLevel, idx) {
     cdMax: arch.cd,
     cd: Math.random() * 0.4,
     blinkTimer: arch.blinkCd ? (2.5 + Math.random() * 2) : 0,
+    rallyTimer: 2.8,
+    retreatTimer: 0,
     col: arch.col,
     r: arch.r,
     slowTimer: 0
   });
 }
 
+function pickAdaptiveFlank(raid) {
+  const fd = raid?.aiMemory?.flankDeaths || [0, 0, 0, 0];
+  // 75% chance to pick the flank with the FEWEST enemy deaths (probes player's weakest side!)
+  if (Math.random() < 0.75) {
+    let bestFlank = 0;
+    let minD = Infinity;
+    for (let f = 0; f < 4; f++) {
+      const score = (fd[f] || 0) + Math.random() * 1.5;
+      if (score < minD) { minD = score; bestFlank = f; }
+    }
+    return bestFlank;
+  }
+  return Math.floor(Math.random() * 4);
+}
+
+function pickNextTactic(threatLevel) {
+  if (threatLevel < 1.8) return 'frontal';
+  if (threatLevel < 3.0) return Math.random() < 0.5 ? 'frontal' : (Math.random() < 0.5 ? 'commando' : 'pincer');
+  return TACTIC_IDS[Math.floor(Math.random() * TACTIC_IDS.length)];
+}
+
 function spawnRaidWave(planet, raid, threat) {
   const lvl = threat.level;
-  const scouts = Math.min(14, Math.max(2, Math.round(2 + lvl * 1.2)));
-  const breakers = lvl >= 2.1 ? Math.min(8, Math.floor((lvl - 1.5) * 0.95)) : 0;
-  const cruisers = lvl >= 4.0 ? Math.min(4, Math.floor((lvl - 3.3) * 0.55)) : 0;
+  const tactic = RAID_TACTICS[raid.tactic] ? raid.tactic : 'frontal';
   const biomeKind = getPlanetBiomeEnemyKind(planet);
-  const biomeCount = Math.min(7, Math.max(1, Math.round(1 + lvl * 0.65)));
+  const flanks = tactic === 'pincer' ? [raid.flank, (raid.flank + 2) % 4] : [raid.flank];
+
+  let scouts = Math.min(14, Math.max(2, Math.round(2 + lvl * 1.15)));
+  let breakers = lvl >= 2.0 ? Math.min(8, Math.floor((lvl - 1.4) * 0.95)) : 0;
+  let cruisers = lvl >= 3.8 ? Math.min(4, Math.floor((lvl - 3.2) * 0.55)) : 0;
+  let biomeCount = Math.min(7, Math.max(1, Math.round(1 + lvl * 0.65)));
+
+  if (tactic === 'commando') {
+    scouts = Math.min(16, Math.round(scouts * 1.45));
+    biomeCount = Math.min(8, Math.round(biomeCount * 1.35));
+    breakers = Math.floor(breakers * 0.4);
+    cruisers = 0;
+  } else if (tactic === 'siege') {
+    scouts = Math.max(2, Math.floor(scouts * 0.6));
+    breakers = Math.min(10, Math.max(2, Math.round(breakers * 1.5 + 1)));
+    cruisers = Math.min(5, Math.max(1, cruisers + 1));
+  }
+
+  // Adaptive AI counter-composition based on previous battle telemetry
+  const mem = raid.aiMemory || { flankDeaths: [0, 0, 0, 0], dmgBySource: { gun: 0, laser: 0, plasma: 0 }, wallHits: 0 };
+  const totDmg = (mem.dmgBySource.gun || 0) + (mem.dmgBySource.laser || 0) + (mem.dmgBySource.plasma || 0);
+  const extraSappers = mem.wallHits >= 12 ? Math.min(4, Math.floor(mem.wallHits / 10)) : 0;
+  const extraLaserCounters = (totDmg > 200 && (mem.dmgBySource.laser || 0) / totDmg > 0.45 && lvl >= 2.0) ? 2 : 0;
 
   let idx = 0;
-  for (let i = 0; i < scouts; i++) spawnEnemy(raid, 'scout', raid.flank, lvl, idx++);
-  for (let i = 0; i < biomeCount; i++) spawnEnemy(raid, biomeKind, raid.flank, lvl, idx++);
-  for (let i = 0; i < breakers; i++) spawnEnemy(raid, 'breaker', raid.flank, lvl, idx++);
-  for (let i = 0; i < cruisers; i++) spawnEnemy(raid, 'cruiser', raid.flank, lvl, idx++);
+  const pickF = () => flanks[idx % flanks.length];
+  for (let i = 0; i < breakers; i++) { spawnEnemy(raid, 'breaker', pickF(), lvl, idx++); }
+  for (let i = 0; i < biomeCount; i++) { spawnEnemy(raid, biomeKind, pickF(), lvl, idx++); }
+  for (let i = 0; i < extraSappers; i++) { spawnEnemy(raid, 'sapper', pickF(), lvl, idx++); }
+  for (let i = 0; i < extraLaserCounters; i++) { spawnEnemy(raid, 'magma_golem', pickF(), lvl, idx++); }
+  for (let i = 0; i < scouts; i++) { spawnEnemy(raid, 'scout', pickF(), lvl, idx++); }
+  for (let i = 0; i < cruisers; i++) { spawnEnemy(raid, 'cruiser', pickF(), lvl, idx++); }
+
+  // Gently decay AI memory so player counter-adaptation works both ways
+  for (let f = 0; f < 4; f++) mem.flankDeaths[f] = Math.round((mem.flankDeaths[f] || 0) * 0.72);
+  mem.wallHits = Math.round((mem.wallHits || 0) * 0.6);
+  mem.dmgBySource.gun = Math.round((mem.dmgBySource.gun || 0) * 0.6);
+  mem.dmgBySource.laser = Math.round((mem.dmgBySource.laser || 0) * 0.6);
+  mem.dmgBySource.plasma = Math.round((mem.dmgBySource.plasma || 0) * 0.6);
 
   raid.activeWaveThreat = lvl;
+  raid.activeTactic = tactic;
   raid.warningFired = false;
   if (raidEventCallback && planet.id === State.activePlanetId) {
     raidEventCallback({
       kind: 'start',
       planetName: planet.name,
-      flankName: FLANK_NAMES[raid.flank] || 'Nord',
+      flankName: tactic === 'pincer'
+        ? `${FLANK_NAMES[flanks[0]]} + ${FLANK_NAMES[flanks[1]]}`
+        : (FLANK_NAMES[raid.flank] || 'Nord'),
+      tacticName: RAID_TACTICS[tactic].name,
       count: raid.enemies.length,
       threatLevel: lvl
     });
@@ -300,14 +373,16 @@ export function triggerRaidNow(planet = getActivePlanet()) {
   const threat = computePlanetThreatLevel(planet);
   spawnRaidWave(planet, raid, threat);
   raid.timer = Math.max(300, Math.round(520 - threat.level * 18));
-  raid.flank = Math.floor(Math.random() * 4);
+  raid.flank = pickAdaptiveFlank(raid);
+  raid.tactic = pickNextTactic(threat.level);
   return { ok: true, count: raid.enemies.length, threatLevel: threat.level };
 }
 
-function pickEnemyTarget(en) {
+function pickEnemyTarget(en, isCommandoWave = false) {
   const arch = ENEMY_ARCHETYPES[en.kind] || {};
   let best = null;
   let bestScore = Infinity;
+  const isSaboteur = isCommandoWave || en.kind === 'scout' || en.kind === 'sand_raider';
   for (const e of State.entities.values()) {
     if (isBeltType(e.type) || e.type === 'bridge') continue;
     const cx = e.x + e.size / 2;
@@ -316,6 +391,9 @@ function pickEnemyTarget(en) {
     let score = d;
     if (arch.huntExtractors && (e.type.startsWith('miner') || e.type.startsWith('pump'))) {
       score *= 0.48;
+    } else if (isSaboteur && (e.type === 'pylon' || e.type === 'coalgen' || e.type === 'solar' || e.type === 'accumulator') && d < 18) {
+      // Sabotage power grid (pylons & generators) to disable laser turrets & shields!
+      score *= 0.56;
     } else if ((e.type === 'wall' || e.type === 'wall2' || e.type.startsWith('turret_')) && d < 8) {
       score *= arch.suicide ? 0.45 : 0.62;
     }
@@ -327,21 +405,26 @@ function pickEnemyTarget(en) {
   return best;
 }
 
-function applyDamageToEnemy(en, dmg, sourceType = 'gun') {
+function applyDamageToEnemy(en, dmg, sourceType = 'gun', raid = null) {
   const arch = ENEMY_ARCHETYPES[en.kind] || {};
   let mult = 1.0;
   if (arch.laserResist && sourceType === 'laser') mult *= arch.laserResist;
   if (arch.cryoVuln && en.slowTimer > 0) mult *= arch.cryoVuln;
+  const finalDmg = dmg * mult;
+  if (raid?.aiMemory?.dmgBySource && sourceType in raid.aiMemory.dmgBySource) {
+    raid.aiMemory.dmgBySource[sourceType] += finalDmg;
+  }
   if (en.maxShield > 0 && en.shield > 0) {
     const shMult = (sourceType === 'laser' || sourceType === 'plasma') ? 1.35 : 0.75;
-    const effDmg = dmg * mult * shMult;
+    const effDmg = finalDmg * shMult;
     const abs = Math.min(en.shield, effDmg);
     en.shield -= abs;
+    if (en.shield <= 1) en.retreatTimer = 3.5; // Shield broken -> brief tactical retreat to recharge!
     const rem = Math.max(0, effDmg - abs);
     en.hp -= rem;
     return;
   }
-  en.hp -= dmg * mult;
+  en.hp -= finalDmg;
 }
 
 function absorbByPlanetaryShield(tx, ty, dmg) {
@@ -388,23 +471,102 @@ function grantWaveLoot(planet, threatLevel) {
 }
 
 function pickGunAmmo(e) {
-  if ((e._ammoShots || 0) > 0) return { dmg: e._ammoDmg || 18, col: e._ammoCol || '#ffd875' };
+  if ((e._ammoShots || 0) > 0) return { dmg: e._ammoDmg || 16, col: e._ammoCol || '#ffd875' };
   if ((e.inv?.ammo_u || 0) >= 1) {
     subInv(e.inv, 'ammo_u', 1);
-    e._ammoShots = 4; e._ammoDmg = 68; e._ammoCol = '#78f065';
-    return { dmg: 68, col: '#78f065' };
+    e._ammoShots = 4; e._ammoDmg = 42; e._ammoCol = '#78f065';
+    return { dmg: 42, col: '#78f065' };
   }
   if ((e.inv?.ammo_ap || 0) >= 1) {
     subInv(e.inv, 'ammo_ap', 1);
-    e._ammoShots = 4; e._ammoDmg = 36; e._ammoCol = '#ff9c47';
-    return { dmg: 36, col: '#ff9c47' };
+    e._ammoShots = 4; e._ammoDmg = 26; e._ammoCol = '#ff9c47';
+    return { dmg: 26, col: '#ff9c47' };
   }
   if ((e.inv?.ammo || 0) >= 1) {
     subInv(e.inv, 'ammo', 1);
-    e._ammoShots = 4; e._ammoDmg = 18; e._ammoCol = '#ffd875';
-    return { dmg: 18, col: '#ffd875' };
+    e._ammoShots = 4; e._ammoDmg = 16; e._ammoCol = '#ffd875';
+    return { dmg: 16, col: '#ffd875' };
   }
   return null;
+}
+
+function isWallTile(tx, ty) {
+  const e = getAt(Math.floor(tx), Math.floor(ty));
+  return Boolean(e && (e.type === 'wall' || e.type === 'wall2'));
+}
+
+/**
+ * Checks if a wall blocks the next step; if a breach exists within 4 tiles laterally,
+ * returns a steering direction toward the breach (enabling killbox funnels!).
+ * Otherwise returns the blocking wall entity so the enemy attacks it.
+ */
+function resolveWallObstacle(en, dirX, dirY, stepDist) {
+  const nx = en.x + dirX * (stepDist + en.r * 0.65);
+  const ny = en.y + dirY * (stepDist + en.r * 0.65);
+  const blocker = getAt(Math.floor(nx), Math.floor(ny));
+  if (!blocker || (blocker.type !== 'wall' && blocker.type !== 'wall2')) {
+    return { blocked: false, steerX: dirX, steerY: dirY, blocker: null };
+  }
+  // Scan perpendicular tangent up to 4 tiles for an open breach
+  const perpX = -dirY;
+  const perpY = dirX;
+  for (let off = 1; off <= 4; off++) {
+    for (const sign of [1, -1]) {
+      const cx = nx + perpX * off * sign;
+      const cy = ny + perpY * off * sign;
+      if (!isWallTile(cx, cy)) {
+        const sx = cx - en.x;
+        const sy = cy - en.y;
+        const sl = Math.hypot(sx, sy) || 1;
+        return { blocked: false, steerX: sx / sl, steerY: sy / sl, blocker: null };
+      }
+    }
+  }
+  return { blocked: true, steerX: 0, steerY: 0, blocker };
+}
+
+function selectTurretTarget(turret, enemies, cx, cy, rangeSq, splashR) {
+  const prio = turret.targetPriority || 'auto';
+  let best = null;
+  let bestScore = -Infinity;
+
+  for (const en of enemies) {
+    if (en.hp <= 0) continue;
+    const d2 = (en.x - cx) ** 2 + (en.y - cy) ** 2;
+    if (d2 > rangeSq) continue;
+
+    let score = 0;
+    if (prio === 'closest') {
+      score = -d2;
+    } else if (prio === 'strong') {
+      score = (en.hp + (en.shield || 0)) * 10 - Math.sqrt(d2);
+    } else if (prio === 'weak') {
+      score = -(en.hp + (en.shield || 0)) * 10 - Math.sqrt(d2);
+    } else {
+      // 'auto' — intelligent targeting by turret specialty!
+      if (turret.type === 'turret_plasma') {
+        // Aim at the densest enemy cluster to maximize AoE splash!
+        const sSq = (splashR || 2.8) ** 2;
+        let cluster = 0;
+        for (const other of enemies) {
+          if (other.hp > 0 && ((other.x - en.x) ** 2 + (other.y - en.y) ** 2) <= sSq) cluster++;
+        }
+        score = cluster * 500 + (en.hp + (en.shield || 0)) * 0.5 - Math.sqrt(d2);
+      } else if (turret.type === 'turret_laser') {
+        // Focus high-HP armored / shielded targets (Cruisers, Frost Wraiths, Titans)
+        score = (en.hp + (en.shield || 0) * 1.6) * 4 - Math.sqrt(d2) * 3;
+      } else {
+        // Ballistic turret: prioritize Sappers (wall bombers!) first, then closest
+        const sapperBonus = en.kind === 'sapper' ? 5000 : 0;
+        score = sapperBonus - d2;
+      }
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = en;
+    }
+  }
+  return best;
 }
 
 export function updatePlanetRaids(planet, dt) {
@@ -422,6 +584,10 @@ export function updatePlanetRaids(planet, dt) {
     raid.explosions[i].life -= dt;
     if (raid.explosions[i].life <= 0) raid.explosions.splice(i, 1);
   }
+  if (raid.breachPoint) {
+    raid.breachPoint.timer -= dt;
+    if (raid.breachPoint.timer <= 0) raid.breachPoint = null;
+  }
 
   // 1. Wave timer countdown when no enemies are active
   if (raid.enemies.length === 0) {
@@ -429,11 +595,15 @@ export function updatePlanetRaids(planet, dt) {
       raid.timer -= dt;
       if (raid.timer <= 45 && !raid.warningFired) {
         raid.warningFired = true;
+        const tac = RAID_TACTICS[raid.tactic] || RAID_TACTICS.frontal;
         if (raidEventCallback && planet.id === State.activePlanetId) {
           raidEventCallback({
             kind: 'warning',
             planetName: planet.name,
-            flankName: FLANK_NAMES[raid.flank] || 'Nord',
+            flankName: raid.tactic === 'pincer'
+              ? `${FLANK_NAMES[raid.flank]} + ${FLANK_NAMES[(raid.flank + 2) % 4]}`
+              : (FLANK_NAMES[raid.flank] || 'Nord'),
+            tacticName: tac.name,
             sec: Math.ceil(raid.timer),
             threatLevel: threat.level
           });
@@ -442,30 +612,81 @@ export function updatePlanetRaids(planet, dt) {
       if (raid.timer <= 0) {
         spawnRaidWave(planet, raid, threat);
         raid.timer = Math.max(300, Math.round(520 - threat.level * 18));
-        raid.flank = Math.floor(Math.random() * 4);
+        raid.flank = pickAdaptiveFlank(raid);
+        raid.tactic = pickNextTactic(threat.level);
       }
     }
   }
 
-  // 2. Enemy movement & attacks
+  // 2. Enemy AI: Boids separation, squad formation, turret-danger flanking, real wall collision & breach funneling
   if (raid.enemies.length > 0) {
-    for (const en of raid.enemies) {
+    // Collect active turrets once for flanker danger avoidance
+    const activeTurrets = [];
+    for (const e of State.entities.values()) {
+      if ((e.type === 'turret_gun' || e.type === 'turret_laser' || e.type === 'turret_plasma') && !e.paused) {
+        activeTurrets.push({ x: e.x + 1, y: e.y + 1, r: (BUILDINGS[e.type]?.range || 9.5) + 1.5 });
+      }
+    }
+
+    for (let ei = 0; ei < raid.enemies.length; ei++) {
+      const en = raid.enemies[ei];
       const arch = ENEMY_ARCHETYPES[en.kind] || {};
       if (en.slowTimer > 0) en.slowTimer = Math.max(0, en.slowTimer - dt);
-      // Frost Wraith regenerating shield
       if (en.maxShield > 0 && en.shield < en.maxShield) {
         en.shield = Math.min(en.maxShield, en.shield + 6 * dt);
       }
-      const tgt = pickEnemyTarget(en);
+      let tgt = pickEnemyTarget(en, raid.activeTactic === 'commando');
       if (!tgt) continue;
-      const tx = tgt.x + tgt.size / 2;
-      const ty = tgt.y + tgt.size / 2;
-      const dx = tx - en.x;
-      const dy = ty - en.y;
-      const dist = Math.hypot(dx, dy) || 0.001;
-      en.angle = Math.atan2(dy, dx);
+      let tx = tgt.x + tgt.size / 2;
+      let ty = tgt.y + tgt.size / 2;
+      let dx = tx - en.x;
+      let dy = ty - en.y;
+      let dist = Math.hypot(dx, dy) || 0.001;
       const edgeDist = Math.max(0, dist - tgt.size * 0.45);
       const effSpeed = (en.slowTimer > 0 && !arch.cryoImmune) ? en.speed * 0.5 : en.speed;
+
+      // Squad Rally Formation (brief staging at spawn so wave charges synchronized!)
+      if ((en.rallyTimer || 0) > 0) {
+        en.rallyTimer -= dt;
+        // Spread gently via Boids separation only during staging
+        for (let oi = 0; oi < raid.enemies.length; oi++) {
+          if (oi === ei) continue;
+          const o = raid.enemies[oi];
+          const sdx = en.x - o.x;
+          const sdy = en.y - o.y;
+          const minSep = (en.r + o.r) * 1.8;
+          const sd2 = sdx * sdx + sdy * sdy;
+          if (sd2 > 0.0001 && sd2 < minSep * minSep) {
+            const sd = Math.sqrt(sd2);
+            en.x += (sdx / sd) * 1.6 * dt;
+            en.y += (sdy / sd) * 1.6 * dt;
+          }
+        }
+        en.angle = Math.atan2(dy, dx);
+        continue;
+      }
+
+      // Shield-break Tactical Retreat (Frost Wraith falls back briefly to recharge shield!)
+      if ((en.retreatTimer || 0) > 0) {
+        en.retreatTimer -= dt;
+        en.x -= (dx / dist) * effSpeed * 0.75 * dt;
+        en.y -= (dy / dist) * effSpeed * 0.75 * dt;
+        en.angle = Math.atan2(-dy, -dx);
+        continue;
+      }
+
+      // Coordinated Breach Exploitation: nearby enemies rush through a newly opened wall breach!
+      let breachX = 0;
+      let breachY = 0;
+      if (raid.breachPoint && edgeDist > en.range + 1) {
+        const bdx = raid.breachPoint.x - en.x;
+        const bdy = raid.breachPoint.y - en.y;
+        const bd = Math.hypot(bdx, bdy);
+        if (bd > 1.2 && bd < 14) {
+          breachX = (bdx / bd) * 1.25;
+          breachY = (bdy / bd) * 1.25;
+        }
+      }
 
       // Void Reaper blink-teleport forward over walls!
       if (arch.blinkCd) {
@@ -480,18 +701,117 @@ export function updatePlanetRaids(planet, dt) {
         }
       }
 
+      // Boids separation vector from nearby allies so enemies form realistic squads instead of stacking
+      let sepX = 0;
+      let sepY = 0;
+      for (let oi = 0; oi < raid.enemies.length; oi++) {
+        if (oi === ei) continue;
+        const o = raid.enemies[oi];
+        const sdx = en.x - o.x;
+        const sdy = en.y - o.y;
+        const minSep = (en.r + o.r) * 1.45;
+        const sd2 = sdx * sdx + sdy * sdy;
+        if (sd2 > 0.0001 && sd2 < minSep * minSep) {
+          const sd = Math.sqrt(sd2);
+          const push = (minSep - sd) / minSep;
+          sepX += (sdx / sd) * push * 1.6;
+          sepY += (sdy / sd) * push * 1.6;
+        }
+      }
+
+      // Flanker danger avoidance: fast raiders skirt around dense turret fields to hit weak points
+      let avoidX = 0;
+      let avoidY = 0;
+      if ((en.kind === 'scout' || en.kind === 'sand_raider') && edgeDist > 4) {
+        for (const tur of activeTurrets) {
+          const tdx = en.x - tur.x;
+          const tdy = en.y - tur.y;
+          const td = Math.hypot(tdx, tdy);
+          if (td > 0.5 && td < tur.r) {
+            const w = (1 - td / tur.r) * 0.85;
+            avoidX += (tdx / td) * w;
+            avoidY += (tdy / td) * w;
+          }
+        }
+      }
+
+      // Ranged kiting (Cruisers & Frost Wraiths hold at optimal range)
+      const isRanged = en.range >= 3.5;
+      if (isRanged && edgeDist < en.range * 0.55) {
+        en.x -= (dx / dist) * effSpeed * 0.45 * dt;
+        en.y -= (dy / dist) * effSpeed * 0.45 * dt;
+      }
+
+      let blockedWall = null;
       if (edgeDist > en.range) {
-        en.x += (dx / dist) * effSpeed * dt;
-        en.y += (dy / dist) * effSpeed * dt;
-      } else {
+        let vx = (dx / dist) + sepX + avoidX + breachX;
+        let vy = (dy / dist) + sepY + avoidY + breachY;
+        const vl = Math.hypot(vx, vy) || 1;
+        vx /= vl; vy /= vl;
+        const step = effSpeed * dt;
+        const wallCheck = resolveWallObstacle(en, vx, vy, step);
+        if (wallCheck.blocked && wallCheck.blocker) {
+          blockedWall = wallCheck.blocker;
+          tgt = blockedWall;
+          tx = tgt.x + tgt.size / 2;
+          ty = tgt.y + tgt.size / 2;
+        } else {
+          en.x += wallCheck.steerX * step;
+          en.y += wallCheck.steerY * step;
+          en.angle = Math.atan2(wallCheck.steerY, wallCheck.steerX);
+        }
+
+        // Air-to-air dogfight: enemies fire back at engaging Combat Fighters (range 7.5 >= fighter 6.5!)
+        if (!arch.suicide && raid.fighters && raid.fighters.length > 0) {
+          en.cd -= dt;
+          if (en.cd <= 0) {
+            let nearF = null;
+            let bestFd = Math.max(7.5, en.range + 2.5);
+            for (const f of raid.fighters) {
+              if (f.state === 'repair' || (f.hp ?? 1) <= 0) continue;
+              const fd = Math.hypot(f.x - en.x, f.y - en.y);
+              if (fd < bestFd) { bestFd = fd; nearF = f; }
+            }
+            if (nearF) {
+              en.cd = en.cdMax;
+              nearF.hp = (nearF.hp ?? 100) - en.dmg * 0.85;
+              raid.projectiles.push({
+                x1: en.x, y1: en.y, x2: nearF.x, y2: nearF.y,
+                col: en.col, life: 0.18, maxLife: 0.18, width: 2.4, muzzle: true
+              });
+            }
+          }
+        }
+      }
+
+      if (edgeDist <= en.range || blockedWall) {
+        en.angle = Math.atan2(ty - en.y, tx - en.x);
         en.cd -= dt;
         if (en.cd <= 0) {
           en.cd = en.cdMax;
+          // Chance for enemies to return fire at nearby Combat Fighters!
+          let hitFighter = null;
+          if (!arch.suicide && raid.fighters && raid.fighters.length > 0 && Math.random() < 0.55) {
+            for (const f of raid.fighters) {
+              if (f.state !== 'repair' && (f.hp ?? 1) > 0 && Math.hypot(f.x - en.x, f.y - en.y) <= Math.max(7.5, en.range + 2.0)) {
+                hitFighter = f; break;
+              }
+            }
+          }
+          if (hitFighter) {
+            hitFighter.hp = (hitFighter.hp ?? 100) - en.dmg * 0.85;
+            raid.projectiles.push({
+              x1: en.x, y1: en.y, x2: hitFighter.x, y2: hitFighter.y,
+              col: en.col, life: 0.18, maxLife: 0.18, width: 2.4, muzzle: true
+            });
+            continue;
+          }
+
           const hitDmg = arch.suicide ? en.dmg * 1.9 : en.dmg;
           const remDmg = absorbByPlanetaryShield(tx, ty, hitDmg);
           if (arch.suicide) {
             raid.explosions.push({ x: en.x, y: en.y, r: 2.2, col: '#9be858', life: 0.32, maxLife: 0.32 });
-            en.hp = 0; // Sapper self-destructs!
+            en.hp = 0;
           } else {
             raid.projectiles.push({
               x1: en.x + Math.cos(en.angle) * en.r * 0.85,
@@ -501,7 +821,9 @@ export function updatePlanetRaids(planet, dt) {
               life: 0.14, maxLife: 0.14, width: en.kind === 'cruiser' ? 2.6 : 1.6
             });
           }
-          // Wall MK2 thorns counter-damage
+          if (tgt.type === 'wall' || tgt.type === 'wall2') {
+            raid.aiMemory.wallHits = (raid.aiMemory.wallHits || 0) + 1;
+          }
           if (tgt.type === 'wall2' && en.range <= 2.0) {
             en.hp -= (BUILDINGS.wall2.thornsDmg || 12);
           }
@@ -515,6 +837,10 @@ export function updatePlanetRaids(planet, dt) {
               } else {
                 const bpMeta = captureEntityBpMeta(tgt);
                 const old = { type: tgt.type, x: tgt.x, y: tgt.y, dir: tgt.dir || 0, bpMeta };
+                if (tgt.type === 'wall' || tgt.type === 'wall2' || tgt.type.startsWith('turret_')) {
+                  // Broadcast breach point so the enemy pack floods through the opening!
+                  raid.breachPoint = { x: tgt.x + tgt.size / 2, y: tgt.y + tgt.size / 2, timer: 10.0 };
+                }
                 removeEntity(tgt);
                 raid.destroyedQueue.push(old);
               }
@@ -585,15 +911,10 @@ export function updatePlanetRaids(planet, dt) {
     const effRange = def.range * mil.rangeMult;
     const rangeSq = effRange * effRange;
 
-    let target = null;
+    let target = selectTurretTarget(e, raid.enemies, cx, cy, rangeSq, def.splashR);
     let isOutpostTarget = false;
-    let bestD2 = rangeSq;
-    for (const en of raid.enemies) {
-      if (en.hp <= 0) continue;
-      const d2 = (en.x - cx) ** 2 + (en.y - cy) ** 2;
-      if (d2 <= bestD2) { bestD2 = d2; target = en; }
-    }
     if (!target) {
+      let bestD2 = rangeSq;
       for (const op of aliveOutposts) {
         const ox = op.x + op.size / 2;
         const oy = op.y + op.size / 2;
@@ -614,10 +935,10 @@ export function updatePlanetRaids(planet, dt) {
     } else if (e.type === 'turret_plasma') {
       if ((e.inv?.plasma_cell || 0) >= 1) {
         subInv(e.inv, 'plasma_cell', 1);
-        shotDmg *= 1.85;
+        shotDmg *= 1.6;
       } else if ((e.inv?.fuel || 0) >= 1) {
         subInv(e.inv, 'fuel', 1);
-        shotDmg *= 1.4;
+        shotDmg *= 1.3;
       }
       e.firingTimer = 0.75;
     } else {
@@ -643,13 +964,13 @@ export function updatePlanetRaids(planet, dt) {
     if (e.type === 'turret_plasma' && !isOutpostTarget) {
       const sR = def.splashR || 2.8;
       for (const en of raid.enemies) {
-        if (Math.hypot(en.x - tx, en.y - ty) <= sR) applyDamageToEnemy(en, shotDmg, 'plasma');
+        if (Math.hypot(en.x - tx, en.y - ty) <= sR) applyDamageToEnemy(en, shotDmg, 'plasma', raid);
       }
       raid.explosions.push({ x: tx, y: ty, r: sR, col: '#ff6b9d', life: 0.32, maxLife: 0.32 });
     } else if (isOutpostTarget) {
       target.hp -= shotDmg;
     } else {
-      applyDamageToEnemy(target, shotDmg, srcKind);
+      applyDamageToEnemy(target, shotDmg, srcKind, raid);
     }
 
     raid.projectiles.push({
@@ -662,40 +983,83 @@ export function updatePlanetRaids(planet, dt) {
     });
   }
 
-  // 3b. Autonomous Combat Fighters from Combat Hangars
-  if (primaryHangar && raid.fighters.length < totalHangarCap) {
-    raid.fighters.push({
-      id: State.nextId++,
-      x: primaryHangar.x + 1.5,
-      y: primaryHangar.y + 1.5,
-      angle: 0,
-      cd: 0
-    });
+  // 3b. Autonomous Combat Fighters (balanced mobile interceptors: 3 per hangar, 90 HP, 15.4 DPS each)
+  const fighterMaxHp = Math.round(90 * mil.hpMult);
+  // Remove destroyed fighters with cyan explosion burst
+  for (let fi = raid.fighters.length - 1; fi >= 0; fi--) {
+    if ((raid.fighters[fi].hp ?? fighterMaxHp) <= 0) {
+      const deadF = raid.fighters[fi];
+      raid.explosions.push({ x: deadF.x, y: deadF.y, r: 1.5, col: '#5ec9f2', life: 0.3, maxLife: 0.3 });
+      raid.fighters.splice(fi, 1);
+      if (primaryHangar) primaryHangar.fighterRebuildCd = Math.max(primaryHangar.fighterRebuildCd || 0, 7.0);
+    }
+  }
+  if (primaryHangar) {
+    primaryHangar.fighterRebuildCd = Math.max(0, (primaryHangar.fighterRebuildCd || 0) - dt);
+    if (raid.fighters.length < totalHangarCap && primaryHangar.fighterRebuildCd <= 0) {
+      raid.fighters.push({
+        id: State.nextId++,
+        x: primaryHangar.x + 1.5,
+        y: primaryHangar.y + 1.5,
+        hp: fighterMaxHp,
+        maxHp: fighterMaxHp,
+        state: 'patrol',
+        angle: 0,
+        cd: 0
+      });
+      primaryHangar.fighterRebuildCd = inCombat ? 6.0 : 1.0;
+    }
   }
   while (raid.fighters.length > totalHangarCap) raid.fighters.pop();
 
   for (const f of raid.fighters) {
     f.cd = Math.max(0, (f.cd || 0) - dt);
+    if (f.maxHp !== fighterMaxHp) {
+      f.maxHp = fighterMaxHp;
+      if (f.hp === undefined) f.hp = fighterMaxHp;
+    }
+    if (f.hp <= fighterMaxHp * 0.32) f.state = 'repair';
+    if (f.state === 'repair' && primaryHangar) {
+      const hx = primaryHangar.x + 1.5;
+      const hy = primaryHangar.y + 1.5;
+      const dx = hx - f.x;
+      const dy = hy - f.y;
+      const d = Math.hypot(dx, dy);
+      if (d > 1.2) {
+        f.angle = Math.atan2(dy, dx);
+        f.x += (dx / d) * 8.5 * dt;
+        f.y += (dy / d) * 8.5 * dt;
+      } else {
+        f.hp = Math.min(fighterMaxHp, f.hp + 38 * dt);
+        if (f.hp >= fighterMaxHp * 0.92) f.state = 'patrol';
+      }
+      continue;
+    }
+    // Gentle repair while patrolling out of combat
+    if (!inCombat && f.hp < fighterMaxHp) f.hp = Math.min(fighterMaxHp, f.hp + 20 * dt);
+
     let tgt = null;
     let isOp = false;
-    let bestD = Infinity;
+    let bestScore = -Infinity;
     for (const en of raid.enemies) {
       if (en.hp <= 0) continue;
       const d = Math.hypot(en.x - f.x, en.y - f.y);
-      if (d < bestD) { bestD = d; tgt = en; }
+      // Prioritize Cruisers, Void Reapers & distant flankers
+      const prioBonus = (en.kind === 'cruiser' || en.kind === 'void_reaper') ? 18 : en.kind === 'sand_raider' ? 10 : 0;
+      const score = prioBonus - d;
+      if (score > bestScore) { bestScore = score; tgt = en; }
     }
-    // If no active raid, patrol around Hangar (don't suicide into distant outposts unless player builds near them)
     if (!tgt && primaryHangar) {
       for (const op of aliveOutposts) {
         const ox = op.x + op.size / 2;
         const oy = op.y + op.size / 2;
-        const dH = Math.hypot(ox - (primaryHangar.x + 1.5), oy - (primaryHangar.y + 1.5));
-        if (dH <= 32) {
-          tgt = op; isOp = true; bestD = Math.hypot(ox - f.x, oy - f.y); break;
+        if (Math.hypot(ox - (primaryHangar.x + 1.5), oy - (primaryHangar.y + 1.5)) <= 32) {
+          tgt = op; isOp = true; break;
         }
       }
     }
     if (tgt) {
+      f.state = 'engage';
       const tx = isOp ? tgt.x + tgt.size / 2 : tgt.x;
       const ty = isOp ? tgt.y + tgt.size / 2 : tgt.y;
       const dx = tx - f.x;
@@ -706,13 +1070,13 @@ export function updatePlanetRaids(planet, dt) {
         f.x += (dx / dist) * 7.8 * dt;
         f.y += (dy / dist) * 7.8 * dt;
       } else {
-        // Orbit strafe
         f.x += (-dy / dist) * 4.5 * dt;
         f.y += (dx / dist) * 4.5 * dt;
       }
       if (dist <= 6.5 && f.cd <= 0) {
-        f.cd = 0.45;
-        tgt.hp -= 16 * mil.dmgMult;
+        f.cd = 0.65;
+        if (isOp) tgt.hp -= 10 * mil.dmgMult;
+        else applyDamageToEnemy(tgt, 10 * mil.dmgMult, 'laser');
         raid.projectiles.push({
           x1: f.x + Math.cos(f.angle) * 0.4,
           y1: f.y + Math.sin(f.angle) * 0.4,
@@ -721,6 +1085,7 @@ export function updatePlanetRaids(planet, dt) {
         });
       }
     } else if (primaryHangar) {
+      f.state = 'patrol';
       const hx = primaryHangar.x + 1.5 + Math.cos(State.tick * 0.03 + f.id) * 3.5;
       const hy = primaryHangar.y + 1.5 + Math.sin(State.tick * 0.03 + f.id) * 3.5;
       const dx = hx - f.x;
@@ -734,8 +1099,25 @@ export function updatePlanetRaids(planet, dt) {
     }
   }
 
-  // 3c. Check destroyed Pirate Outposts
+  // 3c. Check Pirate Outpost Emergency Garrison (< 70% HP) & destruction
   for (const op of aliveOutposts) {
+    if (!op.garrisonTriggered && op.hp > 0 && op.hp < op.maxHp * 0.70) {
+      op.garrisonTriggered = true;
+      raid.explosions.push({ x: op.x + 1.5, y: op.y + 1.5, r: 3.5, col: '#ff385c', life: 0.45, maxLife: 0.45 });
+      for (let g = 0; g < 3; g++) {
+        const gKind = g === 0 ? 'breaker' : 'scout';
+        spawnEnemy(raid, gKind, op.flank, threat.level, g);
+        const last = raid.enemies[raid.enemies.length - 1];
+        if (last) {
+          last.x = op.x + 1.5 + (Math.random() - 0.5) * 3;
+          last.y = op.y + 1.5 + (Math.random() - 0.5) * 3;
+          last.rallyTimer = 0; // Immediate counter-attack!
+        }
+      }
+      if (raidEventCallback && planet.id === State.activePlanetId) {
+        raidEventCallback({ kind: 'outpost_garrison', flankName: FLANK_NAMES[op.flank] || 'Nord' });
+      }
+    }
     if (op.hp <= 0) {
       op.destroyed = true;
       raid.explosions.push({ x: op.x + 1.5, y: op.y + 1.5, r: 4.5, col: '#ff5c6c', life: 0.55, maxLife: 0.55 });
@@ -754,6 +1136,9 @@ export function updatePlanetRaids(planet, dt) {
     for (let i = raid.enemies.length - 1; i >= 0; i--) {
       if (raid.enemies[i].hp <= 0) {
         const dead = raid.enemies[i];
+        if (dead.flank >= 0 && dead.flank < 4 && raid.aiMemory?.flankDeaths) {
+          raid.aiMemory.flankDeaths[dead.flank] = (raid.aiMemory.flankDeaths[dead.flank] || 0) + 1;
+        }
         const arch = ENEMY_ARCHETYPES[dead.kind];
         if (arch?.bonusCores) {
           const hub = getHub();

@@ -1,12 +1,12 @@
-import { FIXED_DT } from '../data/constants.js?v=105';
-import { ITEMS } from '../data/items.js?v=105';
-import { State } from '../core/state.js?v=105';
-import { getActivePlanet, getGlobalHubCount } from '../core/planets.js?v=105';
-import { summarizeProdStats } from '../sim/prodStats.js?v=105';
-import { computeTheoreticalRates } from '../sim/metrics.js?v=105';
-import { getSpaceRouteSummaries } from '../sim/spaceLogistics.js?v=105';
-import { morphInnerHtml } from './domMorph.js?v=105';
-import { renderItemIcon } from './itemIcon.js?v=105';
+import { FIXED_DT } from '../data/constants.js?v=111';
+import { ITEMS } from '../data/items.js?v=111';
+import { State } from '../core/state.js?v=111';
+import { getActivePlanet, getGlobalHubCount } from '../core/planets.js?v=111';
+import { summarizeProdStats } from '../sim/prodStats.js?v=111';
+import { computeTheoreticalRates } from '../sim/metrics.js?v=111';
+import { getSpaceRouteSummaries } from '../sim/spaceLogistics.js?v=111';
+import { morphInnerHtml } from './domMorph.js?v=111';
+import { renderItemIcon } from './itemIcon.js?v=111';
 
 const StatsUI = {
   scope: 'planet', // 'planet' | 'global' | 'routes'

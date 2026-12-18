@@ -1,26 +1,26 @@
-import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=105';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=105';
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=111';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=111';
 import {
   BUILDINGS, getFamily, isBeltType, isWallType, isSorterType, isMinerType
-} from '../data/buildings.js?v=105';
-import { RECIPES } from '../data/recipes.js?v=105';
-import { BIOMES } from '../data/universe.js?v=105';
-import { keyXY, heatIdx } from '../core/math.js?v=105';
-import { State } from '../core/state.js?v=105';
-import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=105';
-import { Sim } from '../sim/simulation.js?v=105';
-import { getSplitterPorts } from '../sim/entities.js?v=105';
-import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=105';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=105';
-import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=105';
-import { previewBlueprintAt } from '../sim/blueprints.js?v=105';
-import { computeBeltPath } from '../sim/beltPath.js?v=105';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=105';
-import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=105';
-import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=105';
-import { ensurePlanetRaidState, getEntityMaxHp } from '../sim/raids.js?v=105';
-import { Atlas } from './atlas.js?v=105';
-import { canvas, ctx, Cam } from './camera.js?v=105';
+} from '../data/buildings.js?v=111';
+import { RECIPES } from '../data/recipes.js?v=111';
+import { BIOMES } from '../data/universe.js?v=111';
+import { keyXY, heatIdx } from '../core/math.js?v=111';
+import { State } from '../core/state.js?v=111';
+import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=111';
+import { Sim } from '../sim/simulation.js?v=111';
+import { getSplitterPorts } from '../sim/entities.js?v=111';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=111';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=111';
+import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=111';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=111';
+import { computeBeltPath } from '../sim/beltPath.js?v=111';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=111';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=111';
+import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=111';
+import { ensurePlanetRaidState, getEntityMaxHp, getMilitaryMults } from '../sim/raids.js?v=111';
+import { Atlas } from './atlas.js?v=111';
+import { canvas, ctx, Cam } from './camera.js?v=111';
 
 const BUILDING_PALETTE = {
   hub:       ['#363d4a', '#7cd2f5', '#1d222b'],
@@ -956,9 +956,16 @@ export const Render = {
         ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.moveTo(fr * 1.15, 0); ctx.lineTo(-fr * 0.7, -fr * 0.75); ctx.lineTo(-fr * 0.4, 0); ctx.lineTo(-fr * 0.7, fr * 0.75); ctx.closePath();
         ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#d6f8ff';
+        ctx.fillStyle = f.state === 'repair' ? '#6be09a' : '#d6f8ff';
         ctx.beginPath(); ctx.arc(fr * 0.2, 0, fr * 0.2, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
+        if (f.maxHp && f.hp < f.maxHp - 1) {
+          const fpct = Math.max(0, Math.min(1, f.hp / f.maxHp));
+          ctx.fillStyle = 'rgba(12, 14, 18, 0.85)';
+          ctx.fillRect(fp.x - 10, fp.y - fr - 6, 20, 3);
+          ctx.fillStyle = f.state === 'repair' ? '#6be09a' : '#5ec9f2';
+          ctx.fillRect(fp.x - 10, fp.y - fr - 6, 20 * fpct, 3);
+        }
       }
       ctx.restore();
     }
@@ -1247,6 +1254,50 @@ export const Render = {
           ctx.fillStyle = pal.text;
           ctx.fillText(st.label, ep.x + ew / 2, by + bh / 2 + 0.5);
         }
+      }
+      ctx.restore();
+    }
+
+    // 6.15. Defense Coverage Overlay [V] (all turret ranges, shields & pirate approach vectors)
+    if (State.defenseOverlay) {
+      const mil = getMilitaryMults();
+      ctx.save();
+      // 1. Pirate Outpost approach vectors toward Hub
+      const hub = State.entities.get(State.hubId);
+      const hx = hub ? hub.x + hub.size / 2 : 0;
+      const hy = hub ? hub.y + hub.size / 2 : 0;
+      const hsp = Cam.w2s(hx, hy);
+      if (raid && raid.outposts) {
+        ctx.strokeStyle = 'rgba(255, 71, 105, 0.42)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([8, 6]);
+        for (const op of raid.outposts) {
+          if (op.destroyed) continue;
+          const osp = Cam.w2s(op.x + op.size / 2, op.y + op.size / 2);
+          ctx.beginPath(); ctx.moveTo(osp.x, osp.y); ctx.lineTo(hsp.x, hsp.y); ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+      // 2. All Turret & Shield Coverage Circles
+      const covStyle = {
+        turret_gun:    { fill: 'rgba(224, 163, 74, 0.10)',  stroke: 'rgba(224, 163, 74, 0.65)' },
+        turret_laser:  { fill: 'rgba(102, 230, 255, 0.10)', stroke: 'rgba(102, 230, 255, 0.65)' },
+        turret_cryo:   { fill: 'rgba(124, 232, 255, 0.12)', stroke: 'rgba(124, 232, 255, 0.70)' },
+        turret_plasma: { fill: 'rgba(255, 107, 157, 0.10)', stroke: 'rgba(255, 107, 157, 0.68)' },
+        shield_gen:    { fill: 'rgba(94, 201, 242, 0.12)',  stroke: 'rgba(94, 201, 242, 0.78)' }
+      };
+      for (const e of State.entities.values()) {
+        const st = covStyle[e.type];
+        if (!st || e.paused) continue;
+        const defD = BUILDINGS[e.type];
+        const radTiles = e.type === 'shield_gen' ? (defD.shieldR || 11) : ((defD.range || 9.5) * mil.rangeMult);
+        const ep = Cam.w2s(e.x + e.size / 2, e.y + e.size / 2);
+        const radPx = radTiles * ts;
+        if (ep.x + radPx < 0 || ep.x - radPx > canvas.width || ep.y + radPx < 0 || ep.y - radPx > canvas.height) continue;
+        ctx.fillStyle = st.fill;
+        ctx.strokeStyle = st.stroke;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(ep.x, ep.y, radPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       }
       ctx.restore();
     }

@@ -1,30 +1,30 @@
-import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=105';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=105';
+import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=111';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=111';
 import {
   BUILDINGS, isBeltType, isWallType, isSorterType, isMinerType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=105';
-import { keyXY } from '../core/math.js?v=105';
-import { State } from '../core/state.js?v=105';
-import { getPlanetDayState } from '../core/planets.js?v=105';
-import { Sim } from '../sim/simulation.js?v=105';
-import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=105';
-import { getGeothermalMult } from '../sim/powerGrid.js?v=105';
+} from '../data/buildings.js?v=111';
+import { keyXY } from '../core/math.js?v=111';
+import { State } from '../core/state.js?v=111';
+import { getPlanetDayState } from '../core/planets.js?v=111';
+import { Sim } from '../sim/simulation.js?v=111';
+import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=111';
+import { getGeothermalMult } from '../sim/powerGrid.js?v=111';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate
-} from '../sim/metrics.js?v=105';
+} from '../sim/metrics.js?v=111';
 import {
   getEntityDiagnostics, isFootprintCoveredByPower
-} from '../sim/diagnostics.js?v=105';
-import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=105';
-import { computeBeltPath } from '../sim/beltPath.js?v=105';
+} from '../sim/diagnostics.js?v=111';
+import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=111';
+import { computeBeltPath } from '../sim/beltPath.js?v=111';
 import {
   undoAction, redoAction, recordHistoryOp, captureEntityBpMeta, beginUndoBatch, endUndoBatch
-} from '../sim/history.js?v=105';
-import { findAnomalyAt } from '../sim/anomalies.js?v=105';
-import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=105';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=105';
-import { SFX } from '../audio/sfx.js?v=105';
-import { canvas, miniCanvas, Cam } from '../render/camera.js?v=105';
+} from '../sim/history.js?v=111';
+import { findAnomalyAt } from '../sim/anomalies.js?v=111';
+import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=111';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=111';
+import { SFX } from '../audio/sfx.js?v=111';
+import { canvas, miniCanvas, Cam } from '../render/camera.js?v=111';
 
 export const Input = {
   keys: new Set(),
@@ -168,6 +168,11 @@ export const Input = {
         State.bottleneckOverlay = !State.bottleneckOverlay;
         UI.syncButtons();
         UI.toast(State.bottleneckOverlay ? 'Calque Flux / Goulots activé (Vert=OK · Orange=Entrée · Rouge=Bloqué).' : 'Calque Flux désactivé.');
+      }
+      else if (k === 'v') {
+        State.defenseOverlay = !State.defenseOverlay;
+        UI.syncButtons();
+        UI.toast(State.defenseOverlay ? 'Calque Couverture Défensive activé (portées, boucliers & axes pirates).' : 'Calque Défense désactivé.');
       }
       else if (k === 'l') { if (typeof UI.openBlueprints === 'function') UI.openBlueprints(); }
       else if (k === 'k') { if (typeof UI.openContracts === 'function') UI.openContracts(); }

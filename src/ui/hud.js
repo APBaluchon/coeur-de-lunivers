@@ -1,26 +1,26 @@
-import { ITEMS } from '../data/items.js?v=105';
-import { BUILDINGS, getFamily } from '../data/buildings.js?v=105';
-import { TECH_TREE } from '../data/techTree.js?v=105';
-import { State } from '../core/state.js?v=105';
+import { ITEMS } from '../data/items.js?v=111';
+import { BUILDINGS, getFamily } from '../data/buildings.js?v=111';
+import { TECH_TREE } from '../data/techTree.js?v=111';
+import { State } from '../core/state.js?v=111';
 import {
   getActivePlanet, getGlobalHubCount, getSystemDysonMW, getSpaceVisionLevel, getPlanetDayState
-} from '../core/planets.js?v=105';
-import { Sim } from '../sim/simulation.js?v=105';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=105';
-import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=105';
-import { collectEmpireAlerts } from '../sim/alerts.js?v=105';
-import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=105';
-import { checkAchievements } from '../sim/achievements.js?v=105';
-import { hasReadyContract } from '../sim/contracts.js?v=105';
-import { hasFundableMegaProject } from '../sim/megaprojects.js?v=105';
-import { Atlas } from '../render/atlas.js?v=105';
-import { canvas } from '../render/camera.js?v=105';
-import { SFX } from '../audio/sfx.js?v=105';
-import { Music } from '../audio/music.js?v=105';
-import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=105';
-import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=105';
-import { morphInnerHtml } from './domMorph.js?v=105';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=105';
+} from '../core/planets.js?v=111';
+import { Sim } from '../sim/simulation.js?v=111';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=111';
+import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=111';
+import { collectEmpireAlerts } from '../sim/alerts.js?v=111';
+import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=111';
+import { checkAchievements } from '../sim/achievements.js?v=111';
+import { hasReadyContract } from '../sim/contracts.js?v=111';
+import { hasFundableMegaProject } from '../sim/megaprojects.js?v=111';
+import { Atlas } from '../render/atlas.js?v=111';
+import { canvas } from '../render/camera.js?v=111';
+import { SFX } from '../audio/sfx.js?v=111';
+import { Music } from '../audio/music.js?v=111';
+import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=111';
+import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=111';
+import { morphInnerHtml } from './domMorph.js?v=111';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=111';
 
 export function toast(msg) {
   const box = document.getElementById('toast-box');
@@ -41,9 +41,10 @@ export function syncButtons() {
   document.getElementById('btn-elec').classList.toggle('active', State.elecOverlay);
   document.getElementById('btn-heat').classList.toggle('active', State.heatOverlay);
   document.getElementById('btn-bottleneck')?.classList.toggle('active', Boolean(State.bottleneckOverlay));
+  document.getElementById('btn-defense')?.classList.toggle('active', Boolean(State.defenseOverlay));
   const layersBtn = document.getElementById('btn-layers');
   if (layersBtn) {
-    const activeCount = [State.elecOverlay, State.heatOverlay, State.bottleneckOverlay, State.zonesOverlay].filter(Boolean).length;
+    const activeCount = [State.elecOverlay, State.heatOverlay, State.bottleneckOverlay, State.defenseOverlay, State.zonesOverlay].filter(Boolean).length;
     layersBtn.classList.toggle('active', activeCount > 0);
     layersBtn.textContent = activeCount > 0 ? `Calques (${activeCount}) ▾` : 'Calques ▾';
   }

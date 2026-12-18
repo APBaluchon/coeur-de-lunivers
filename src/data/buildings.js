@@ -183,27 +183,27 @@ export const BUILDINGS = {
   },
   turret_gun: {
     id: 'turret_gun', family: 'turret_gun', tier: 0, name: 'Tourelle Balist.', cat: 5, key: '2', size: 2, buildable: true, unlocked: false, reqTech: 's1_3',
-    cost: { fe_p: 10, cu_p: 6, gear: 4 }, maxHp: 220, range: 9.5, fireRate: 2.4, dmg: 18, powerMW: 0.2, heat: 4
+    cost: { fe_p: 10, cu_p: 6, gear: 4 }, maxHp: 240, range: 9.5, fireRate: 2.0, dmg: 16, powerMW: 0.2, heat: 4
   },
   turret_laser: {
     id: 'turret_laser', family: 'turret_laser', tier: 0, name: 'Tourelle Laser', cat: 5, key: '3', size: 2, buildable: true, unlocked: false, reqTech: 'j2',
-    cost: { steel: 12, circuit: 8, si_ing: 6 }, maxHp: 260, range: 12.0, fireRate: 1.9, dmg: 34, powerMW: 0.6, firePowerMW: 3.4, heat: 12
+    cost: { steel: 12, circuit: 8, si_ing: 6 }, maxHp: 280, range: 12.0, fireRate: 2.0, dmg: 38, powerMW: 0.6, firePowerMW: 3.4, heat: 12
   },
   turret_cryo: {
     id: 'turret_cryo', family: 'turret_cryo', tier: 0, name: 'Tour Cryo', cat: 5, key: '4', size: 2, buildable: true, unlocked: false, reqTech: 'j3',
-    cost: { steel: 10, circuit: 8, h2cell: 6 }, maxHp: 240, range: 9.5, slowFactor: 0.5, powerMW: 1.2, heat: 0
+    cost: { steel: 10, circuit: 8, h2cell: 6 }, maxHp: 260, range: 9.5, slowFactor: 0.5, powerMW: 1.2, heat: 0
   },
   turret_plasma: {
     id: 'turret_plasma', family: 'turret_plasma', tier: 0, name: 'Canon Plasma', cat: 5, key: '5', size: 2, buildable: true, unlocked: false, reqTech: 'j4',
-    cost: { alloy: 10, frame: 6, circuit: 10 }, maxHp: 280, range: 13.5, fireRate: 0.85, dmg: 54, splashR: 2.8, powerMW: 2.2, firePowerMW: 4.5, heat: 18
+    cost: { alloy: 10, frame: 6, circuit: 10 }, maxHp: 300, range: 13.5, fireRate: 0.9, dmg: 78, splashR: 3.0, powerMW: 2.2, firePowerMW: 4.5, heat: 18
   },
   shield_gen: {
     id: 'shield_gen', family: 'shield_gen', tier: 0, name: 'Dôme Bouclier', cat: 5, key: '6', size: 3, buildable: true, unlocked: false, reqTech: 'j4',
-    cost: { shield: 6, supra: 4, frame: 6 }, maxHp: 360, shieldR: 11.0, maxShield: 1200, powerMW: 4.0, heat: 14
+    cost: { shield: 6, supra: 4, frame: 6 }, maxHp: 380, shieldR: 11.0, maxShield: 1400, powerMW: 4.0, heat: 14
   },
   combat_hangar: {
     id: 'combat_hangar', family: 'combat_hangar', tier: 0, name: 'Hangar Chasseurs', cat: 5, key: '7', size: 3, buildable: true, unlocked: false, reqTech: 'j3',
-    cost: { steel: 16, circuit: 12, frame: 6 }, maxHp: 300, maxFighters: 4, powerMW: 2.5, heat: 10
+    cost: { steel: 16, circuit: 12, frame: 6 }, maxHp: 320, maxFighters: 3, powerMW: 3.0, heat: 10
   }
 };
 

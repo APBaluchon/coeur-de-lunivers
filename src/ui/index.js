@@ -1,40 +1,40 @@
-import { State } from '../core/state.js?v=105';
-import { SaveSys } from '../core/saveSystem.js?v=105';
-import { hasSpaceMapUnlocked, switchPlanet } from '../core/planets.js?v=105';
-import { Cam } from '../render/camera.js?v=105';
+import { State } from '../core/state.js?v=111';
+import { SaveSys } from '../core/saveSystem.js?v=111';
+import { hasSpaceMapUnlocked, switchPlanet } from '../core/planets.js?v=111';
+import { Cam } from '../render/camera.js?v=111';
 import {
   toast, closeModals, syncButtons, getCatItems,
   renderDock, setCat, setTool, closeTierPopover, selectDockIndex,
   techStatus, initChipPopovers, updateHUD as updateHudView
-} from './hud.js?v=105';
+} from './hud.js?v=111';
 import {
   closeInspector, renderInspector, renderInvRows,
   setFilter, revSorter, setRecipe, rotEnt, decEnt, initInspector
-} from './inspector.js?v=105';
+} from './inspector.js?v=111';
 import {
   switchTechTab, applyTechTransform, renderTechTree, selectTech,
   renderTechDetail, pinTech, unpinTech, validateTech, renderUpgrades, buyUpgrade,
   renderPeriodicTable, showPtSummary, initProgressionModal
-} from './progressionModal.js?v=105';
-import { initSaveModal, syncSaveModalMeta } from './saveModal.js?v=105';
-import { renderCodex, selectCodexItem } from './codex.js?v=105';
+} from './progressionModal.js?v=111';
+import { initSaveModal, syncSaveModalMeta } from './saveModal.js?v=111';
+import { renderCodex, selectCodexItem } from './codex.js?v=111';
 import {
   initTutorials, triggerTutorial, renderTutorialsView,
   selectTutorialInArchive, resetTutorialRuntime, resetAllTutorials
-} from './tutorials.js?v=105';
-import { initDraggableWindows } from './draggable.js?v=105';
-import { initSpaceMap, openSpaceMap, drawSpaceCanvas } from './starMap.js?v=105';
-import { initStatsModal, renderStatsModal, openStatsRoutesTab } from './statsModal.js?v=105';
-import { initStockPanel, toggleStockPanel, openStockPanel, closeStockPanel } from './stockModal.js?v=105';
-import { initSorterPicker, openSorterPicker, closeSorterPicker } from './sorterPicker.js?v=105';
-import { initZonesPanel, toggleZonesPanel, closeZonesPanel, renderZonesPanel } from './zonesModal.js?v=105';
-import { openBlueprintsModal } from './blueprintsModal.js?v=105';
-import { initQuickSearchModal, openQuickSearchModal } from './quickSearchModal.js?v=105';
-import { openContractsModal, renderContractsModal } from './contractsModal.js?v=105';
-import { setOnRaidEvent, triggerRaidNow } from '../sim/raids.js?v=105';
-import { initItemTooltip } from './itemTooltip.js?v=105';
-import { SFX } from '../audio/sfx.js?v=105';
-import { Music } from '../audio/music.js?v=105';
+} from './tutorials.js?v=111';
+import { initDraggableWindows } from './draggable.js?v=111';
+import { initSpaceMap, openSpaceMap, drawSpaceCanvas } from './starMap.js?v=111';
+import { initStatsModal, renderStatsModal, openStatsRoutesTab } from './statsModal.js?v=111';
+import { initStockPanel, toggleStockPanel, openStockPanel, closeStockPanel } from './stockModal.js?v=111';
+import { initSorterPicker, openSorterPicker, closeSorterPicker } from './sorterPicker.js?v=111';
+import { initZonesPanel, toggleZonesPanel, closeZonesPanel, renderZonesPanel } from './zonesModal.js?v=111';
+import { openBlueprintsModal } from './blueprintsModal.js?v=111';
+import { initQuickSearchModal, openQuickSearchModal } from './quickSearchModal.js?v=111';
+import { openContractsModal, renderContractsModal } from './contractsModal.js?v=111';
+import { setOnRaidEvent, triggerRaidNow } from '../sim/raids.js?v=111';
+import { initItemTooltip } from './itemTooltip.js?v=111';
+import { SFX } from '../audio/sfx.js?v=111';
+import { Music } from '../audio/music.js?v=111';
 
 export const UI = {
   init({ freshGame = false } = {}) {
@@ -96,20 +96,31 @@ export const UI = {
         toast(State.bottleneckOverlay ? 'Calque Flux / Goulots activé (Vert=OK · Orange=Entrée · Rouge=Bloqué).' : 'Calque Flux désactivé.');
       };
     }
+    const btnDefense = document.getElementById('btn-defense');
+    if (btnDefense) {
+      btnDefense.onclick = () => {
+        State.defenseOverlay = !State.defenseOverlay;
+        syncButtons();
+        toast(State.defenseOverlay ? 'Calque Couverture Défensive activé (portées, boucliers & axes pirates).' : 'Calque Défense désactivé.');
+      };
+    }
     initQuickSearchModal();
     setOnRaidEvent(ev => {
       if (ev.kind === 'warning') {
         SFX.play('error');
-        toast(`ALERTE RAID sur ${ev.planetName} : approche flanc ${ev.flankName} dans ${ev.sec} s (Menace ${ev.threatLevel}) !`);
+        toast(`ALERTE RAID (${ev.tacticName || 'Assaut'}) : flanc ${ev.flankName} dans ${ev.sec} s (Menace ${ev.threatLevel}) !`);
       } else if (ev.kind === 'start') {
         SFX.play('error');
-        toast(`RAID EN COURS (${ev.count} ennemis · flanc ${ev.flankName}) !`);
+        toast(`RAID : ${ev.tacticName || 'Assaut'} (${ev.count} ennemis · ${ev.flankName}) !`);
       } else if (ev.kind === 'victory') {
         SFX.play('unlock');
         toast(`Raid #${ev.wave} repoussé ! +${ev.score} pts Galactiques et butin déposé dans le Hub !`);
       } else if (ev.kind === 'outpost_destroyed') {
         SFX.play('unlock');
         toast(`Avant-Poste Pirate détruit ! +${ev.cores} Noyaux Hostiles & +${ev.score} pts !`);
+      } else if (ev.kind === 'outpost_garrison') {
+        SFX.play('error');
+        toast(`Alarme Avant-Poste (${ev.flankName}) : garnison pirate déployée en urgence !`);
       }
     });
     document.getElementById('btn-elec').onclick = () => {

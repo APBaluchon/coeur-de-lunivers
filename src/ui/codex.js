@@ -1,10 +1,10 @@
-import { ITEMS, isLiquidResource } from '../data/items.js?v=105';
-import { BUILDINGS, isFurnaceType, isAssemblerType, isChemPlantType, isMinerType, isPumpType } from '../data/buildings.js?v=105';
-import { RECIPES } from '../data/recipes.js?v=105';
-import { State } from '../core/state.js?v=105';
-import { Sim } from '../sim/simulation.js?v=105';
-import { getCrafterRates, getMinerRate, computeTheoreticalRates, formatRate, formatNum } from '../sim/metrics.js?v=105';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=105';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=111';
+import { BUILDINGS, isFurnaceType, isAssemblerType, isChemPlantType, isMinerType, isPumpType } from '../data/buildings.js?v=111';
+import { RECIPES } from '../data/recipes.js?v=111';
+import { State } from '../core/state.js?v=111';
+import { Sim } from '../sim/simulation.js?v=111';
+import { getCrafterRates, getMinerRate, computeTheoreticalRates, formatRate, formatNum } from '../sim/metrics.js?v=111';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=111';
 
 const CodexState = {
   filter: 'all', // 'all' | 'craft' | 'raw' | 'furnace' | 'assembler' | 'hand'

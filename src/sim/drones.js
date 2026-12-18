@@ -1,16 +1,16 @@
-import { BUILDINGS } from '../data/buildings.js?v=105';
-import { State } from '../core/state.js?v=105';
+import { BUILDINGS } from '../data/buildings.js?v=111';
+import { State } from '../core/state.js?v=111';
 import {
   getHub, createEntity, removeEntity, cancelGhost,
   ensureSiloLogistics, getSiloItemLimit, getEffectiveSiloCap, getDroneMinBatch,
   ensureOrbitalLogistics, getOrbitalItemLimit
-} from './entities.js?v=105';
+} from './entities.js?v=111';
 import {
   addInv, subInv, countInv, getSiloCap,
   planBuildPickups, findNearestDeposit
-} from './inventory.js?v=105';
-import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=105';
-import { SFX } from '../audio/sfx.js?v=105';
+} from './inventory.js?v=111';
+import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=111';
+import { SFX } from '../audio/sfx.js?v=111';
 
 export function spawnDrones() {
   const hub = getHub();
@@ -239,6 +239,64 @@ export function updateDrones(dt) {
                 cost: { [item]: qty },
                 tx: dst.x + dst.size / 2,
                 ty: dst.y + dst.size / 2
+              };
+              break;
+            }
+          }
+        }
+      }
+
+      // Auto-resupply Ballistic Turrets (ammo_u > ammo_ap > ammo) & Plasma Cannons (plasma_cell > fuel)
+      if (!task) {
+        const carryMax = State.turboDrones ? 24 : 12;
+        const incomingByTurret = new Set();
+        for (const od of State.drones) {
+          if (od.task && od.task.kind === 'cargo' && od.task.dstId) incomingByTurret.add(od.task.dstId);
+        }
+        for (const tur of State.entities.values()) {
+          if (tur.deconReq || tur.paused || incomingByTurret.has(tur.id)) continue;
+          if (tur.type !== 'turret_gun' && tur.type !== 'turret_plasma') continue;
+          const isGun = tur.type === 'turret_gun';
+          const curStock = isGun
+            ? ((tur.inv?.ammo || 0) + (tur.inv?.ammo_ap || 0) + (tur.inv?.ammo_u || 0))
+            : ((tur.inv?.plasma_cell || 0) + (tur.inv?.fuel || 0));
+          const lowThresh = isGun ? 12 : 6;
+          const targetFill = isGun ? 24 : 12;
+          if (curStock >= lowThresh) continue;
+
+          const prefs = isGun ? ['ammo_u', 'ammo_ap', 'ammo'] : ['plasma_cell', 'fuel'];
+          let bestSrc = null;
+          let bestItem = null;
+          let bestDist = Infinity;
+          for (const prefItem of prefs) {
+            for (const src of State.entities.values()) {
+              if (src.deconReq || (src.type !== 'hub' && src.type !== 'silo')) continue;
+              const avail = Math.floor(src.inv?.[prefItem] || 0);
+              if (avail < 1) continue;
+              const dist = Math.hypot((src.x + src.size / 2) - (tur.x + 1), (src.y + src.size / 2) - (tur.y + 1));
+              if (dist < bestDist) {
+                bestDist = dist;
+                bestSrc = src;
+                bestItem = prefItem;
+              }
+            }
+            if (bestSrc) break; // Always prefer higher-tier ammo if available!
+          }
+          if (bestSrc && bestItem) {
+            const need = Math.max(1, targetFill - curStock);
+            const qty = Math.min(carryMax, need, Math.floor(bestSrc.inv[bestItem] || 0));
+            if (qty > 0) {
+              task = {
+                kind: 'cargo',
+                srcId: bestSrc.id,
+                srcPool: 'inv',
+                dstId: tur.id,
+                dstPool: 'inv',
+                item: bestItem,
+                qty,
+                cost: { [bestItem]: qty },
+                tx: tur.x + tur.size / 2,
+                ty: tur.y + tur.size / 2
               };
               break;
             }

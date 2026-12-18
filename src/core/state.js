@@ -1,4 +1,4 @@
-import { WORLD_R, AMBIENT_TEMP } from '../data/constants.js?v=105';
+import { WORLD_R, AMBIENT_TEMP } from '../data/constants.js?v=111';
 
 export const DIFFICULTY_PRESETS = {
   relaxed: {
@@ -114,6 +114,7 @@ export const State = {
   heatOverlay: false,
   zonesOverlay: true,
   bottleneckOverlay: false,
+  defenseOverlay: false,
   searchPing: null,
   savedBlueprints: [],
   contracts: null,
@@ -235,6 +236,7 @@ export function resetState(seed) {
   State.craftOpen = false;
   State.openTierFamily = null;
   State.bottleneckOverlay = false;
+  State.defenseOverlay = false;
   State.searchPing = null;
   State.contracts = null;
   State.contractScore = 0;

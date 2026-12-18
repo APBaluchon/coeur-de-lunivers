@@ -1,21 +1,21 @@
-import { ITEMS } from '../data/items.js?v=105';
-import { State } from '../core/state.js?v=105';
+import { ITEMS } from '../data/items.js?v=111';
+import { State } from '../core/state.js?v=111';
 import {
   ensureContractsState, getContractProgress, claimContract, rerollContract
-} from '../sim/contracts.js?v=105';
+} from '../sim/contracts.js?v=111';
 import {
   MEGAPROJECT_DEFS, getMegaProjectPhaseStatus, fundNextMegaProjectPhase
-} from '../sim/megaprojects.js?v=105';
+} from '../sim/megaprojects.js?v=111';
 import {
-  ensurePlanetRaidState, computePlanetThreatLevel, FLANK_NAMES,
+  ensurePlanetRaidState, computePlanetThreatLevel, FLANK_NAMES, RAID_TACTICS,
   MIL_UPGRADE_DEFS, getHostileCoreStock, getMilUpgradeCost, buyMilitaryUpgrade,
   isRaidsEnabled, toggleRaidsEnabled, triggerRaidNow, BIOME_ENEMY_INFO, getPlanetBiomeEnemyKind
-} from '../sim/raids.js?v=105';
-import { Cam } from '../render/camera.js?v=105';
-import { renderItemIcon } from './itemIcon.js?v=105';
-import { morphInnerHtml } from './domMorph.js?v=105';
-import { toast, closeModals } from './hud.js?v=105';
-import { SFX } from '../audio/sfx.js?v=105';
+} from '../sim/raids.js?v=111';
+import { Cam } from '../render/camera.js?v=111';
+import { renderItemIcon } from './itemIcon.js?v=111';
+import { morphInnerHtml } from './domMorph.js?v=111';
+import { toast, closeModals } from './hud.js?v=111';
+import { SFX } from '../audio/sfx.js?v=111';
 
 let activeTab = 'contracts'; // 'contracts' | 'megaprojects' | 'defense'
 
@@ -148,11 +148,12 @@ function renderDefenseHtml() {
   const threat = computePlanetThreatLevel();
   const enabled = isRaidsEnabled();
   const cores = getHostileCoreStock();
+  const tac = RAID_TACTICS[raid?.tactic] || RAID_TACTICS.frontal;
   const timerStr = raid && raid.enemies.length > 0
-    ? `RAID EN COURS (${raid.enemies.length})`
+    ? `RAID : ${(RAID_TACTICS[raid.activeTactic] || tac).name} (${raid.enemies.length})`
     : !enabled
       ? 'En pause'
-      : `${Math.floor((raid?.timer || 0) / 60)}m ${String(Math.floor((raid?.timer || 0) % 60)).padStart(2, '0')}s · Flanc ${FLANK_NAMES[raid?.flank || 0]}`;
+      : `${Math.floor((raid?.timer || 0) / 60)}m ${String(Math.floor((raid?.timer || 0) % 60)).padStart(2, '0')}s · ${tac.name} (${FLANK_NAMES[raid?.flank || 0]})`;
 
   const outposts = raid?.outposts || [];
   const opHtml = outposts.map((op, i) => `

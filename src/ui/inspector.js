@@ -1,40 +1,40 @@
-import { DIR_NAME, DX, DY } from '../data/constants.js?v=105';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=105';
+import { DIR_NAME, DX, DY } from '../data/constants.js?v=111';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=111';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=105';
-import { RECIPES } from '../data/recipes.js?v=105';
-import { keyXY } from '../core/math.js?v=105';
-import { State } from '../core/state.js?v=105';
-import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=105';
-import { getBody } from '../core/universeGen.js?v=105';
+} from '../data/buildings.js?v=111';
+import { RECIPES } from '../data/recipes.js?v=111';
+import { keyXY } from '../core/math.js?v=111';
+import { State } from '../core/state.js?v=111';
+import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=111';
+import { getBody } from '../core/universeGen.js?v=111';
 import {
   CARGO_FUEL_ITEMS, BATCH_CHOICES, countBusyCargos
-} from '../sim/spaceLogistics.js?v=105';
-import { Sim } from '../sim/simulation.js?v=105';
+} from '../sim/spaceLogistics.js?v=111';
+import { Sim } from '../sim/simulation.js?v=111';
 import {
   getSplitterPorts, ensureSiloLogistics, toggleSiloItem, getSiloItemLimit, setSiloItemLimit,
   getEffectiveSiloCap, setSiloMaxCap, getDroneMinBatch, setDroneMinBatch,
   ensureOrbitalLogistics, toggleOrbitalItem, getOrbitalItemLimit, setOrbitalItemLimit
-} from '../sim/entities.js?v=105';
-import { listExtractableItems } from '../sim/inventory.js?v=105';
-import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=105';
+} from '../sim/entities.js?v=111';
+import { listExtractableItems } from '../sim/inventory.js?v=111';
+import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=111';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate, formatNum
-} from '../sim/metrics.js?v=105';
-import { getEntityDiagnostics } from '../sim/diagnostics.js?v=105';
-import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=105';
+} from '../sim/metrics.js?v=111';
+import { getEntityDiagnostics } from '../sim/diagnostics.js?v=111';
+import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=111';
 import {
   ANOMALY_DEFS, ensurePlanetAnomalies, getAnomalyActivationState, activateAnomaly
-} from '../sim/anomalies.js?v=105';
-import { getEntityMaxHp } from '../sim/raids.js?v=105';
-import { copySelectionToBlueprint } from '../sim/blueprints.js?v=105';
-import { SFX } from '../audio/sfx.js?v=105';
-import { Atlas } from '../render/atlas.js?v=105';
-import { toast, syncButtons, setCat, setTool } from './hud.js?v=105';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=105';
-import { triggerTutorial } from './tutorials.js?v=105';
-import { morphInnerHtml } from './domMorph.js?v=105';
+} from '../sim/anomalies.js?v=111';
+import { getEntityMaxHp } from '../sim/raids.js?v=111';
+import { copySelectionToBlueprint } from '../sim/blueprints.js?v=111';
+import { SFX } from '../audio/sfx.js?v=111';
+import { Atlas } from '../render/atlas.js?v=111';
+import { toast, syncButtons, setCat, setTool } from './hud.js?v=111';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=111';
+import { triggerTutorial } from './tutorials.js?v=111';
+import { morphInnerHtml } from './domMorph.js?v=111';
 
 let onHudRefresh = null;
 let onOpenCodex = null;
@@ -1681,7 +1681,7 @@ export function renderInspector() {
       ${e.type === 'turret_gun' ? `
         <div class="detail-row"><span>Portée / Cadence</span><span>${def.range} cases · ${def.fireRate}/s</span></div>
         <div class="detail-row"><span>Munitions (Std / Perf / Uran)</span><b style="color:${ammoTotal > 0 ? 'var(--ok)' : 'var(--warn)'};">${e.inv?.ammo || 0} / ${e.inv?.ammo_ap || 0} / ${e.inv?.ammo_u || 0}</b></div>
-        <div style="font-size:11px;color:var(--text-2);margin-top:4px;">Accepte Munitions (18), Perforantes (36) et Uranium (68).</div>
+        <div style="font-size:11px;color:var(--text-2);margin-top:4px;">Accepte Munitions (16), Perforantes (26) et Uranium (42).</div>
       ` : e.type === 'turret_laser' ? `
         <div class="detail-row"><span>Portée / Dégâts</span><span>${def.range} cases · ${def.dmg} × ${def.fireRate}/s</span></div>
         <div class="detail-row"><span>Conso veille / tir</span><span>${def.powerMW} MW / ${(def.powerMW + def.firePowerMW).toFixed(1)} MW</span></div>
@@ -1698,6 +1698,16 @@ export function renderInspector() {
         <div class="detail-row"><span>Escadrille déployée</span><b style="color:var(--ok);">${def.maxFighters} Chasseurs autonomes</b></div>
         <div style="font-size:11px;color:var(--text-2);margin-top:4px;">Intercepte automatiquement les raids partout sur la planète !</div>
       ` : `<div style="font-size:11.5px;color:var(--text-2);">${e.type === 'wall2' ? 'Mur MK2 renforcé : renvoie 12 dégâts au corps-à-corps !' : 'Bloque et ralentit les unités ennemies pendant les raids.'}</div>`}
+      ${(e.type === 'turret_gun' || e.type === 'turret_laser' || e.type === 'turret_plasma') ? (() => {
+        const curP = e.targetPriority || 'auto';
+        const opts = [['auto', 'Auto'], ['closest', 'Proche'], ['strong', 'Fort'], ['weak', 'Faible']];
+        return `<div style="margin-top:8px;">
+          <div style="font-size:10px;text-transform:uppercase;color:var(--text-2);font-weight:700;margin-bottom:4px;">Priorité de ciblage</div>
+          <div style="display:flex;gap:4px;">${opts.map(([v, lbl]) =>
+            `<button type="button" class="btn ${curP === v ? 'active' : ''}" style="flex:1;justify-content:center;padding:3px 4px;font-size:10.5px;" data-action="set-turret-prio" data-id="${e.id}" data-prio="${v}">${lbl}</button>`
+          ).join('')}</div>
+        </div>`;
+      })() : ''}
     </div>`;
   }
 
@@ -1967,6 +1977,15 @@ export function initInspector(refreshHud, openCodexFn = null, openSpaceFn = null
       const ent = State.entities.get(Number(btn.dataset.id));
       if (ent && ent.type === 'orbital_hub') {
         toggleOrbitalItem(ent, btn.dataset.dir === 'recv' ? 'recv' : 'send', btn.dataset.item);
+        SFX.play('click');
+        renderInspector();
+      }
+      return;
+    }
+    if (action === 'set-turret-prio') {
+      const ent = State.entities.get(Number(btn.dataset.id));
+      if (ent) {
+        ent.targetPriority = btn.dataset.prio || 'auto';
         SFX.play('click');
         renderInspector();
       }
