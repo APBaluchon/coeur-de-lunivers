@@ -1,12 +1,12 @@
-import { DX, DY, FIXED_DT } from '../data/constants.js?v=96';
-import { ITEMS } from '../data/items.js?v=96';
-import { BUILDINGS, isBeltType } from '../data/buildings.js?v=96';
-import { RECIPES } from '../data/recipes.js?v=96';
-import { keyXY } from '../core/math.js?v=96';
-import { State } from '../core/state.js?v=96';
-import { getHub, getAt, placeGhost, cancelGhost, getSplitterPorts } from './entities.js?v=96';
-import { addInv, subInv } from './inventory.js?v=96';
-import { recordProd, recordCons } from './prodStats.js?v=96';
+import { DX, DY, FIXED_DT } from '../data/constants.js?v=97';
+import { ITEMS } from '../data/items.js?v=97';
+import { BUILDINGS, isBeltType } from '../data/buildings.js?v=97';
+import { RECIPES } from '../data/recipes.js?v=97';
+import { keyXY } from '../core/math.js?v=97';
+import { State } from '../core/state.js?v=97';
+import { getHub, getAt, placeGhost, cancelGhost, getSplitterPorts } from './entities.js?v=97';
+import { addInv, subInv } from './inventory.js?v=97';
+import { recordProd, recordCons } from './prodStats.js?v=97';
 
 export function getBeltLaneInfo(ent) {
   if (!ent) return null;

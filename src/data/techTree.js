@@ -301,7 +301,7 @@ export const TECH_TREE = [
 
   // --- OPTIONNEL 7 : BIO-SYNTHÈSE, EFFICACITÉ & INDUSTRIE QUANTIQUE MK4 (row: 4) ---
   {
-    id: 's_bio', col: 6, row: 4, optional: true, branch: 'Bio-Synthèse', sym: 'BIO',
+    id: 's_bio', col: 6, row: 6, optional: true, branch: 'Bio-Synthèse', sym: 'BIO',
     title: 'Bio-Synthèse & Carburant Vert',
     desc: 'Transforme la Bio-Masse des planètes tempérées en Bio-Polymère (alternatif au pétrole), Bio-Carburant (Centrales & Cargos) et Gel Cryo-Organique.',
     prereqs: ['s2_4'], cost: { bio: 30, h2o: 25, circuit: 15 },
@@ -309,7 +309,7 @@ export const TECH_TREE = [
     unlockRecipes: ['r_biopoly', 'r_poly_bio', 'r_biofuel', 'r_biocryo']
   },
   {
-    id: 's_alt_eff', col: 9, row: 4, optional: true, branch: 'Efficacité', sym: 'EFF+',
+    id: 's_alt_eff', col: 9, row: 5, optional: true, branch: 'Efficacité', sym: 'EFF+',
     title: 'Recettes Haute Efficacité',
     desc: 'Procédés industriels avancés : Acier au Coke (×2), Circuit au Graphène (sans Silicium), Châssis en Alliage (×2) et Craquage Hydrogène (×3).',
     prereqs: ['j3'], cost: { steel: 40, poly: 30, circuit: 30 },
@@ -317,7 +317,7 @@ export const TECH_TREE = [
     unlockRecipes: ['r_steel_coke', 'r_circuit_graph', 'r_frame_ti', 'r_h2_crack']
   },
   {
-    id: 's_exotic', col: 14, row: 4, optional: true, branch: 'Exotique', sym: 'EXO',
+    id: 's_exotic', col: 14, row: 5, optional: true, branch: 'Exotique', sym: 'EXO',
     title: 'Minerais Exotiques & Modules MK2',
     desc: 'Exploite les Cristaux de Plasma, d\'Éther et le Neutronium pour fabriquer Noyaux de Fusion, Processeurs Quantiques, Matrices Stellaires et Modules MK2 (+75% Vit / +35% Prod / -50% Éco).',
     prereqs: ['j5'], cost: { alloy: 40, supra: 30, frame: 30 },
@@ -325,7 +325,7 @@ export const TECH_TREE = [
     unlockRecipes: ['r_plasma_cell', 'r_fusion_core', 'r_photonic_fiber', 'r_quantum_proc', 'r_neutronium_ing', 'r_stellar_matrix', 'r_mod_speed2', 'r_mod_prod2', 'r_mod_eco2']
   },
   {
-    id: 's_mk4', col: 16, row: 4, optional: true, branch: 'Exotique', sym: 'MK4',
+    id: 's_mk4', col: 16, row: 5, optional: true, branch: 'Exotique', sym: 'MK4',
     title: 'Industrie Quantique MK4',
     desc: 'Débloque les machines ultimes MK4 (vitesse ×5.5–×6.0 et 4 emplacements de Modules !) : Foreuse, Pompe, Fonderie, Assembleur et Usine Chimique MK4.',
     prereqs: ['s_exotic'], cost: { quantum_proc: 15, neutronium_ing: 20, fusion_core: 10 },

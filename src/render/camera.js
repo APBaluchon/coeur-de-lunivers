@@ -1,4 +1,4 @@
-import { TILE } from '../data/constants.js?v=96';
+import { TILE } from '../data/constants.js?v=97';
 
 export const canvas = document.getElementById('game-canvas');
 export const ctx = canvas.getContext('2d');

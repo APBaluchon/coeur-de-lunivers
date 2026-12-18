@@ -1,8 +1,8 @@
-import { ITEMS, isLiquidResource } from '../data/items.js?v=96';
-import { RECIPES } from '../data/recipes.js?v=96';
-import { BUILDINGS, getFamily } from '../data/buildings.js?v=96';
-import { State } from '../core/state.js?v=96';
-import { renderItemIcon } from './itemIcon.js?v=96';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=97';
+import { RECIPES } from '../data/recipes.js?v=97';
+import { BUILDINGS, getFamily } from '../data/buildings.js?v=97';
+import { State } from '../core/state.js?v=97';
+import { renderItemIcon } from './itemIcon.js?v=97';
 
 const MACHINE_NAMES = {
   furnace: 'Fonderie',

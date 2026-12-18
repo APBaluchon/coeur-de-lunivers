@@ -1,25 +1,25 @@
-import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=96';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=96';
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=97';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=97';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isMinerType
-} from '../data/buildings.js?v=96';
-import { RECIPES } from '../data/recipes.js?v=96';
-import { BIOMES } from '../data/universe.js?v=96';
-import { keyXY, heatIdx } from '../core/math.js?v=96';
-import { State } from '../core/state.js?v=96';
-import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=96';
-import { Sim } from '../sim/simulation.js?v=96';
-import { getSplitterPorts } from '../sim/entities.js?v=96';
-import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=96';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=96';
-import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=96';
-import { previewBlueprintAt } from '../sim/blueprints.js?v=96';
-import { computeBeltPath } from '../sim/beltPath.js?v=96';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=96';
-import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=96';
-import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=96';
-import { Atlas } from './atlas.js?v=96';
-import { canvas, ctx, Cam } from './camera.js?v=96';
+} from '../data/buildings.js?v=97';
+import { RECIPES } from '../data/recipes.js?v=97';
+import { BIOMES } from '../data/universe.js?v=97';
+import { keyXY, heatIdx } from '../core/math.js?v=97';
+import { State } from '../core/state.js?v=97';
+import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=97';
+import { Sim } from '../sim/simulation.js?v=97';
+import { getSplitterPorts } from '../sim/entities.js?v=97';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=97';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=97';
+import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=97';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=97';
+import { computeBeltPath } from '../sim/beltPath.js?v=97';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=97';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=97';
+import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=97';
+import { Atlas } from './atlas.js?v=97';
+import { canvas, ctx, Cam } from './camera.js?v=97';
 
 const BUILDING_PALETTE = {
   hub:       ['#363d4a', '#7cd2f5', '#1d222b'],

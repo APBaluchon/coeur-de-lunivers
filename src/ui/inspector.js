@@ -1,39 +1,39 @@
-import { DIR_NAME, DX, DY } from '../data/constants.js?v=96';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=96';
+import { DIR_NAME, DX, DY } from '../data/constants.js?v=97';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=97';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=96';
-import { RECIPES } from '../data/recipes.js?v=96';
-import { keyXY } from '../core/math.js?v=96';
-import { State } from '../core/state.js?v=96';
-import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=96';
-import { getBody } from '../core/universeGen.js?v=96';
+} from '../data/buildings.js?v=97';
+import { RECIPES } from '../data/recipes.js?v=97';
+import { keyXY } from '../core/math.js?v=97';
+import { State } from '../core/state.js?v=97';
+import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=97';
+import { getBody } from '../core/universeGen.js?v=97';
 import {
   CARGO_FUEL_ITEMS, BATCH_CHOICES, countBusyCargos
-} from '../sim/spaceLogistics.js?v=96';
-import { Sim } from '../sim/simulation.js?v=96';
+} from '../sim/spaceLogistics.js?v=97';
+import { Sim } from '../sim/simulation.js?v=97';
 import {
   getSplitterPorts, ensureSiloLogistics, toggleSiloItem, getSiloItemLimit, setSiloItemLimit,
   getEffectiveSiloCap, setSiloMaxCap, getDroneMinBatch, setDroneMinBatch,
   ensureOrbitalLogistics, toggleOrbitalItem, getOrbitalItemLimit, setOrbitalItemLimit
-} from '../sim/entities.js?v=96';
-import { listExtractableItems } from '../sim/inventory.js?v=96';
-import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=96';
+} from '../sim/entities.js?v=97';
+import { listExtractableItems } from '../sim/inventory.js?v=97';
+import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=97';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate, formatNum
-} from '../sim/metrics.js?v=96';
-import { getEntityDiagnostics } from '../sim/diagnostics.js?v=96';
-import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=96';
+} from '../sim/metrics.js?v=97';
+import { getEntityDiagnostics } from '../sim/diagnostics.js?v=97';
+import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=97';
 import {
   ANOMALY_DEFS, ensurePlanetAnomalies, getAnomalyActivationState, activateAnomaly
-} from '../sim/anomalies.js?v=96';
-import { copySelectionToBlueprint } from '../sim/blueprints.js?v=96';
-import { SFX } from '../audio/sfx.js?v=96';
-import { Atlas } from '../render/atlas.js?v=96';
-import { toast, syncButtons, setCat, setTool } from './hud.js?v=96';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=96';
-import { triggerTutorial } from './tutorials.js?v=96';
-import { morphInnerHtml } from './domMorph.js?v=96';
+} from '../sim/anomalies.js?v=97';
+import { copySelectionToBlueprint } from '../sim/blueprints.js?v=97';
+import { SFX } from '../audio/sfx.js?v=97';
+import { Atlas } from '../render/atlas.js?v=97';
+import { toast, syncButtons, setCat, setTool } from './hud.js?v=97';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=97';
+import { triggerTutorial } from './tutorials.js?v=97';
+import { morphInnerHtml } from './domMorph.js?v=97';
 
 let onHudRefresh = null;
 let onOpenCodex = null;

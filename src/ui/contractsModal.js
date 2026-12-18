@@ -1,15 +1,15 @@
-import { ITEMS } from '../data/items.js?v=96';
-import { State } from '../core/state.js?v=96';
+import { ITEMS } from '../data/items.js?v=97';
+import { State } from '../core/state.js?v=97';
 import {
   ensureContractsState, getContractProgress, claimContract, rerollContract
-} from '../sim/contracts.js?v=96';
+} from '../sim/contracts.js?v=97';
 import {
   MEGAPROJECT_DEFS, getMegaProjectPhaseStatus, fundNextMegaProjectPhase
-} from '../sim/megaprojects.js?v=96';
-import { renderItemIcon } from './itemIcon.js?v=96';
-import { morphInnerHtml } from './domMorph.js?v=96';
-import { toast, closeModals } from './hud.js?v=96';
-import { SFX } from '../audio/sfx.js?v=96';
+} from '../sim/megaprojects.js?v=97';
+import { renderItemIcon } from './itemIcon.js?v=97';
+import { morphInnerHtml } from './domMorph.js?v=97';
+import { toast, closeModals } from './hud.js?v=97';
+import { SFX } from '../audio/sfx.js?v=97';
 
 let activeTab = 'contracts'; // 'contracts' | 'megaprojects'
 

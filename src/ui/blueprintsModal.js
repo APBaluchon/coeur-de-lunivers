@@ -1,11 +1,11 @@
-import { BUILDINGS } from '../data/buildings.js?v=96';
-import { State } from '../core/state.js?v=96';
+import { BUILDINGS } from '../data/buildings.js?v=97';
+import { State } from '../core/state.js?v=97';
 import {
   loadSavedBlueprints, saveBlueprintToLibrary, deleteSavedBlueprint,
   equipSavedBlueprint, encodeBlueprintCode, decodeBlueprintCode
-} from '../sim/blueprints.js?v=96';
-import { toast, closeModals, setTool } from './hud.js?v=96';
-import { SFX } from '../audio/sfx.js?v=96';
+} from '../sim/blueprints.js?v=97';
+import { toast, closeModals, setTool } from './hud.js?v=97';
+import { SFX } from '../audio/sfx.js?v=97';
 
 function escapeHtml(s) {
   return String(s || '')

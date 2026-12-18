@@ -1,13 +1,13 @@
-import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=96';
-import { isLiquidResource } from '../data/items.js?v=96';
+import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=97';
+import { isLiquidResource } from '../data/items.js?v=97';
 import {
   BUILDINGS, getFamily,
   isBeltType, isSorterType, isMinerType, isPumpType, isFurnaceType, isAssemblerType, isChemPlantType
-} from '../data/buildings.js?v=96';
-import { keyXY } from '../core/math.js?v=96';
-import { State } from '../core/state.js?v=96';
-import { recordHistoryOp } from './history.js?v=96';
-import { findAnomalyAt } from './anomalies.js?v=96';
+} from '../data/buildings.js?v=97';
+import { keyXY } from '../core/math.js?v=97';
+import { State } from '../core/state.js?v=97';
+import { recordHistoryOp } from './history.js?v=97';
+import { findAnomalyAt } from './anomalies.js?v=97';
 
 let onEntityRemovedHandler = null;
 
