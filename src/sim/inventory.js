@@ -1,7 +1,7 @@
-import { BUILDINGS, isBeltType, isFurnaceType, isCrafterType } from '../data/buildings.js?v=85';
-import { RECIPES } from '../data/recipes.js?v=85';
-import { State } from '../core/state.js?v=85';
-import { ensureOrbitalLogistics, getEffectiveSiloCap } from './entities.js?v=85';
+import { BUILDINGS, isBeltType, isFurnaceType, isCrafterType } from '../data/buildings.js?v=96';
+import { RECIPES } from '../data/recipes.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { ensureOrbitalLogistics, getEffectiveSiloCap } from './entities.js?v=96';
 
 export function countInv(inv) {
   let s = 0;
@@ -157,7 +157,7 @@ export function canInsert(ent, item, fromDir) {
       if ((ent.cargoCount || 0) < maxCargos) return true;
       return exportsItem && countInv(ent.inv) < cap;
     }
-    const isFuel = item === 'h2cell' || item === 'fuel' || item === 'isotope';
+    const isFuel = item === 'h2cell' || item === 'fuel' || item === 'biofuel' || item === 'isotope' || item === 'fusion_core' || item === 'antimatter';
     if (isFuel) {
       if (!ent.fuelInv) ent.fuelInv = {};
       const fuelHave = countInv(ent.fuelInv);
@@ -168,10 +168,10 @@ export function canInsert(ent, item, fromDir) {
     return countInv(ent.inv) < cap;
   }
   if (ent.type === 'coalgen') {
-    return (item === 'c' || item === 'coke') && ((ent.inv.c || 0) + (ent.inv.coke || 0)) < 12;
+    return (item === 'c' || item === 'coke' || item === 'biofuel') && ((ent.inv.c || 0) + (ent.inv.coke || 0) + (ent.inv.biofuel || 0)) < 12;
   }
   if (ent.type === 'nuclear') {
-    return (item === 'u' || item === 'isotope') && ((ent.inv.u || 0) + (ent.inv.isotope || 0)) < 12;
+    return (item === 'u' || item === 'isotope' || item === 'fusion_core' || item === 'antimatter') && ((ent.inv.u || 0) + (ent.inv.isotope || 0) + (ent.inv.fusion_core || 0) + (ent.inv.antimatter || 0)) < 12;
   }
   if (isCrafterType(ent.type)) {
     const rec = RECIPES[ent.recipeId];
@@ -212,7 +212,7 @@ export function insert(ent, item, fromDir) {
       ent.cargoCount = (ent.cargoCount || 0) + 1;
       return true;
     }
-    const isFuel = item === 'h2cell' || item === 'fuel' || item === 'isotope';
+    const isFuel = item === 'h2cell' || item === 'fuel' || item === 'biofuel' || item === 'isotope' || item === 'fusion_core' || item === 'antimatter';
     if (isFuel) {
       if (!ent.fuelInv) ent.fuelInv = {};
       const fuelHave = countInv(ent.fuelInv);

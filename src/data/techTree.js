@@ -13,7 +13,7 @@ export const TECH_TREE = [
   { id: 's2_3', col: 4, row: 3, sym: '2.3', title: 'Dissipation Thermique I', desc: 'Débloque le Radiateur Passif (rayon 3) contre la surchauffe.', prereqs: ['j1'], cost: { steel: 20, cu_p: 30 }, unlocks: ['Radiateur Passif'], unlockBuildings: ['radiator'] },
   { id: 's2_4', col: 5, row: 1, sym: '2.4', title: 'Hydraulique & Électrolyse', desc: 'Débloque l\'Usine Chimique MK1 (3×3) pour transformer les liquides (Eau, Pétrole) et produire les Cellules Hydrogène (H₂).', prereqs: ['s2_1'], cost: { h2o: 25, circuit: 15, steel: 20 }, unlocks: ['Usine Chimique MK1', 'Cellule Hydrogène (H₂)'], unlockBuildings: ['chemplant'], unlockRecipes: ['r_h2cell'] },
   { id: 's2_5', col: 5, row: 3, sym: '2.5', title: 'Énergie Solaire & Stockage', desc: 'Débloque le Panneau Solaire (2.0 MW de jour sans chaleur) et l\'Accumulateur (stocke 180 MJ le jour et alimente ton usine la nuit !).', prereqs: ['s2_1', 's2_3'], cost: { si_ing: 25, circuit: 15, cu_p: 20 }, unlocks: ['Panneau Solaire (2.0 MW)', 'Accumulateur (180 MJ)'], unlockBuildings: ['solar', 'accumulator'] },
-  { id: 'j2',   col: 6, row: 2, gate: true, sym: 'J2', title: 'PORTE 2 : Silicium & Orbite', desc: 'Débloque la Carte du Système Solaire [M], l\'Assembleur MK2 (×2), le Relais Orbital (7.5 MW) et les Cargos Orbitaux pour rapatrier les ressources des colonies (Pétrole HC).', prereqs: ['s2_2', 's2_4', 's2_5'], cost: { circuit: 30, h2cell: 20, si_ing: 25 }, unlocks: ['Carte du Système Solaire [M]', 'Assembleur MK2 (×2)', 'Relais Orbital', 'Cargo Orbital (Cgo)'], unlockBuildings: ['assembler2', 'orbital_hub'], unlockRecipes: ['r_cargo_ship'] },
+  { id: 'j2',   col: 6, row: 2, gate: true, sym: 'J2', title: 'PORTE 2 : Silicium & Orbite', desc: 'Débloque la Carte du Système Solaire [M], l\'Assembleur MK2 (×2), les Modules de Machines + Balise de Surcadencement, le Relais Orbital (7.5 MW) et les Cargos Orbitaux.', prereqs: ['s2_2', 's2_4', 's2_5'], cost: { circuit: 30, h2cell: 20, si_ing: 25 }, unlocks: ['Carte du Système Solaire [M]', 'Assembleur MK2 (×2)', 'Modules + Balise Surcad.', 'Relais Orbital & Cargo Orbital'], unlockBuildings: ['assembler2', 'orbital_hub', 'beacon'], unlockRecipes: ['r_cargo_ship', 'r_mod_speed', 'r_mod_prod', 'r_mod_eco'] },
 
   // --- TRONC COMMUN J3 (PÉTROCHIMIE & RAIL) ---
   { id: 's3_1', col: 7, row: 1, sym: '3.1', title: 'Polymères & Pétrochimie', desc: 'Raffinage du Pétrole Brut (HC) et du Charbon en Polymères industriels.', prereqs: ['j2'], cost: { oil: 30, h2cell: 15, circuit: 20 }, unlocks: ['Recette Polymère'], unlockRecipes: ['r_poly'] },
@@ -297,6 +297,40 @@ export const TECH_TREE = [
       State.beltSpeedMult = +(State.beltSpeedMult + 0.25).toFixed(2);
       UI.toast('SINGULARITÉ MAÎTRISÉE ! Bonus cosmique +25 % sur toute l\'usine.');
     }
+  },
+
+  // --- OPTIONNEL 7 : BIO-SYNTHÈSE, EFFICACITÉ & INDUSTRIE QUANTIQUE MK4 (row: 4) ---
+  {
+    id: 's_bio', col: 6, row: 4, optional: true, branch: 'Bio-Synthèse', sym: 'BIO',
+    title: 'Bio-Synthèse & Carburant Vert',
+    desc: 'Transforme la Bio-Masse des planètes tempérées en Bio-Polymère (alternatif au pétrole), Bio-Carburant (Centrales & Cargos) et Gel Cryo-Organique.',
+    prereqs: ['s2_4'], cost: { bio: 30, h2o: 25, circuit: 15 },
+    unlocks: ['Bio-Polymère & Polymère Bio', 'Bio-Carburant (12s)', 'Gel Cryo-Organique'],
+    unlockRecipes: ['r_biopoly', 'r_poly_bio', 'r_biofuel', 'r_biocryo']
+  },
+  {
+    id: 's_alt_eff', col: 9, row: 4, optional: true, branch: 'Efficacité', sym: 'EFF+',
+    title: 'Recettes Haute Efficacité',
+    desc: 'Procédés industriels avancés : Acier au Coke (×2), Circuit au Graphène (sans Silicium), Châssis en Alliage (×2) et Craquage Hydrogène (×3).',
+    prereqs: ['j3'], cost: { steel: 40, poly: 30, circuit: 30 },
+    unlocks: ['Acier au Coke (×2)', 'Circuit au Graphène (×2)', 'Châssis Alliage (×2) · Craquage H₂ (×3)'],
+    unlockRecipes: ['r_steel_coke', 'r_circuit_graph', 'r_frame_ti', 'r_h2_crack']
+  },
+  {
+    id: 's_exotic', col: 14, row: 4, optional: true, branch: 'Exotique', sym: 'EXO',
+    title: 'Minerais Exotiques & Modules MK2',
+    desc: 'Exploite les Cristaux de Plasma, d\'Éther et le Neutronium pour fabriquer Noyaux de Fusion, Processeurs Quantiques, Matrices Stellaires et Modules MK2 (+75% Vit / +35% Prod / -50% Éco).',
+    prereqs: ['j5'], cost: { alloy: 40, supra: 30, frame: 30 },
+    unlocks: ['Cellule Plasma & Noyau de Fusion', 'Fibre Photonique & Proc. Quantique', 'Neutronium & Modules MK2'],
+    unlockRecipes: ['r_plasma_cell', 'r_fusion_core', 'r_photonic_fiber', 'r_quantum_proc', 'r_neutronium_ing', 'r_stellar_matrix', 'r_mod_speed2', 'r_mod_prod2', 'r_mod_eco2']
+  },
+  {
+    id: 's_mk4', col: 16, row: 4, optional: true, branch: 'Exotique', sym: 'MK4',
+    title: 'Industrie Quantique MK4',
+    desc: 'Débloque les machines ultimes MK4 (vitesse ×5.5–×6.0 et 4 emplacements de Modules !) : Foreuse, Pompe, Fonderie, Assembleur et Usine Chimique MK4.',
+    prereqs: ['s_exotic'], cost: { quantum_proc: 15, neutronium_ing: 20, fusion_core: 10 },
+    unlocks: ['Foreuse & Pompe MK4 (4 Modules)', 'Fonderie, Assembleur & Chimique MK4'],
+    unlockBuildings: ['miner4', 'pump4', 'furnace4', 'assembler4', 'chemplant4']
   }
 ];
 

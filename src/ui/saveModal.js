@@ -1,18 +1,67 @@
-import { SaveSys } from '../core/saveSystem.js?v=85';
-import { generateWorld } from '../core/worldGen.js?v=85';
-import { Cam } from '../render/camera.js?v=85';
-import { closeModals, renderDock, syncButtons, toast } from './hud.js?v=85';
-import { closeInspector } from './inspector.js?v=85';
-import { resetTutorialRuntime, resetAllTutorials, loadTutorialPrefs, triggerTutorial } from './tutorials.js?v=85';
+import { State, DIFFICULTY_PRESETS } from '../core/state.js?v=96';
+import { SaveSys } from '../core/saveSystem.js?v=96';
+import { generateWorld } from '../core/worldGen.js?v=96';
+import { Cam } from '../render/camera.js?v=96';
+import { closeModals, renderDock, syncButtons, toast } from './hud.js?v=96';
+import { closeInspector } from './inspector.js?v=96';
+import { resetTutorialRuntime, resetAllTutorials, loadTutorialPrefs, triggerTutorial } from './tutorials.js?v=96';
+
+export function syncSaveModalMeta() {
+  const seedLbl = document.getElementById('cur-seed-lbl');
+  const diffLbl = document.getElementById('cur-diff-lbl');
+  const seedInp = document.getElementById('newgame-seed');
+  const diffSel = document.getElementById('newgame-diff');
+  const descEl = document.getElementById('newgame-diff-desc');
+  const curPreset = DIFFICULTY_PRESETS[State.difficulty] || DIFFICULTY_PRESETS.standard;
+  if (seedLbl) seedLbl.textContent = `#${State.seed}`;
+  if (diffLbl) diffLbl.textContent = curPreset.label;
+  if (seedInp && !seedInp.value) seedInp.value = String(Math.floor(100000 + Math.random() * 899999));
+  if (diffSel && descEl) {
+    const selP = DIFFICULTY_PRESETS[diffSel.value] || DIFFICULTY_PRESETS.standard;
+    descEl.textContent = selP.desc;
+  }
+}
 
 export function initSaveModal(refreshHud) {
+  syncSaveModalMeta();
+
+  const diffSel = document.getElementById('newgame-diff');
+  if (diffSel) {
+    diffSel.addEventListener('change', () => {
+      const p = DIFFICULTY_PRESETS[diffSel.value] || DIFFICULTY_PRESETS.standard;
+      const descEl = document.getElementById('newgame-diff-desc');
+      if (descEl) descEl.textContent = p.desc;
+    });
+  }
+
+  const randBtn = document.getElementById('btn-rand-seed');
+  if (randBtn) {
+    randBtn.onclick = () => {
+      const inp = document.getElementById('newgame-seed');
+      if (inp) inp.value = String(Math.floor(100000 + Math.random() * 899999));
+    };
+  }
+
+  const copySeedBtn = document.getElementById('btn-copy-seed');
+  if (copySeedBtn) {
+    copySeedBtn.onclick = () => {
+      const txt = String(State.seed);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).catch(() => {});
+      }
+      toast(`Graine #${txt} copiée — partage-la pour jouer dans la même galaxie !`);
+    };
+  }
+
   document.getElementById('btn-do-save').onclick = () => {
     SaveSys.save();
+    syncSaveModalMeta();
     toast('Sauvegarde locale effectuée.');
   };
 
   document.getElementById('btn-do-export').onclick = () => {
     document.getElementById('save-json').value = SaveSys.serialize();
+    syncSaveModalMeta();
     toast('JSON exporté.');
   };
 
@@ -40,6 +89,7 @@ export function initSaveModal(refreshHud) {
       renderDock();
       syncButtons();
       refreshHud();
+      syncSaveModalMeta();
       closeModals();
       toast('Sauvegarde importée.');
     } else {
@@ -48,7 +98,13 @@ export function initSaveModal(refreshHud) {
   };
 
   document.getElementById('btn-do-reset').onclick = () => {
-    generateWorld(Math.floor(Math.random() * 999999));
+    const seedVal = Number(document.getElementById('newgame-seed')?.value);
+    const seed = (Number.isFinite(seedVal) && seedVal > 0)
+      ? Math.floor(seedVal)
+      : Math.floor(100000 + Math.random() * 899999);
+    const diff = document.getElementById('newgame-diff')?.value || 'standard';
+    const preset = DIFFICULTY_PRESETS[diff] || DIFFICULTY_PRESETS.standard;
+    generateWorld(seed, preset.id);
     Cam.x = 0;
     Cam.y = 0;
     Cam.zoom = 1.35;
@@ -57,9 +113,10 @@ export function initSaveModal(refreshHud) {
     renderDock();
     syncButtons();
     refreshHud();
+    syncSaveModalMeta();
     closeModals();
     triggerTutorial('tut_welcome', { forcePopup: true });
     SaveSys.save();
-    toast('Nouvelle partie lancée (0 ressource · tutoriels réinitialisés).');
+    toast(`Nouvelle partie lancée — ${preset.label} · Graine #${seed}`);
   };
 }

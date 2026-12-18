@@ -1,21 +1,51 @@
-import { WORLD_R } from '../data/constants.js?v=85';
-import { ITEMS } from '../data/items.js?v=85';
-import { State } from '../core/state.js?v=85';
-import { canvas, miniCanvas, miniCtx, Cam } from './camera.js?v=85';
+import { WORLD_R } from '../data/constants.js?v=96';
+import { ITEMS } from '../data/items.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=96';
+import { canvas, miniCanvas, miniCtx, Cam } from './camera.js?v=96';
+
+let oreCacheCanvas = null;
+let oreCachePlanet = null;
+let oreCacheTime = 0;
+let oreCacheSize = 0;
+
+function ensureOreCache(W, H, scale) {
+  const now = performance.now();
+  const dirty = !oreCacheCanvas ||
+    oreCacheCanvas.width !== W ||
+    oreCacheCanvas.height !== H ||
+    oreCachePlanet !== State.activePlanetId ||
+    oreCacheSize !== State.ores.size ||
+    (now - oreCacheTime) > 2000;
+  if (!dirty) return oreCacheCanvas;
+
+  if (!oreCacheCanvas) oreCacheCanvas = document.createElement('canvas');
+  oreCacheCanvas.width = W;
+  oreCacheCanvas.height = H;
+  const octx = oreCacheCanvas.getContext('2d');
+  octx.fillStyle = '#1c1c1f';
+  octx.fillRect(0, 0, W, H);
+  for (const [k, o] of State.ores.entries()) {
+    const it = ITEMS[o.type];
+    if (!it) continue;
+    const sep = k.indexOf(',');
+    const x = Number(k.slice(0, sep));
+    const y = Number(k.slice(sep + 1));
+    octx.fillStyle = it.color;
+    octx.fillRect((x + WORLD_R) * scale, (y + WORLD_R) * scale, 1.5, 1.5);
+  }
+  oreCachePlanet = State.activePlanetId;
+  oreCacheSize = State.ores.size;
+  oreCacheTime = now;
+  return oreCacheCanvas;
+}
 
 export function drawMinimap() {
   const W = miniCanvas.width;
   const H = miniCanvas.height;
   const scale = W / (WORLD_R * 2);
 
-  miniCtx.fillStyle = '#1c1c1f';
-  miniCtx.fillRect(0, 0, W, H);
-
-  for (const [k, o] of State.ores.entries()) {
-    const [x, y] = k.split(',').map(Number);
-    miniCtx.fillStyle = ITEMS[o.type].color;
-    miniCtx.fillRect((x + WORLD_R) * scale, (y + WORLD_R) * scale, 1.5, 1.5);
-  }
+  miniCtx.drawImage(ensureOreCache(W, H, scale), 0, 0);
 
   for (const e of State.entities.values()) {
     miniCtx.fillStyle = e.type === 'hub'
@@ -27,6 +57,26 @@ export function drawMinimap() {
       Math.max(1.5, e.size * scale),
       Math.max(1.5, e.size * scale)
     );
+  }
+
+  // Planetary Anomalies (pulsing diamond markers on minimap)
+  const anomalies = ensurePlanetAnomalies();
+  const pulse = 0.72 + 0.28 * Math.sin(performance.now() * 0.005);
+  for (const a of anomalies) {
+    const def = ANOMALY_DEFS[a.kind];
+    const ax = (a.x + a.size / 2 + WORLD_R) * scale;
+    const ay = (a.y + a.size / 2 + WORLD_R) * scale;
+    const r = a.activated ? 2.6 : 3.4 * pulse;
+    miniCtx.save();
+    miniCtx.fillStyle = a.activated ? '#f5c96b' : (def?.color || '#c47cff');
+    miniCtx.beginPath();
+    miniCtx.moveTo(ax, ay - r);
+    miniCtx.lineTo(ax + r, ay);
+    miniCtx.lineTo(ax, ay + r);
+    miniCtx.lineTo(ax - r, ay);
+    miniCtx.closePath();
+    miniCtx.fill();
+    miniCtx.restore();
   }
 
   const tl = Cam.s2w(0, 0);

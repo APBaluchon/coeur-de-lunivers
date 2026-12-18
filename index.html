@@ -5,10 +5,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>DysonIO</title>
-  <link rel="stylesheet" href="styles/base.css?v=85" />
-  <link rel="stylesheet" href="styles/hud.css?v=85" />
-  <link rel="stylesheet" href="styles/inspector.css?v=85" />
-  <link rel="stylesheet" href="styles/modals.css?v=85" />
+  <link rel="stylesheet" href="styles/base.css?v=96" />
+  <link rel="stylesheet" href="styles/hud.css?v=96" />
+  <link rel="stylesheet" href="styles/inspector.css?v=96" />
+  <link rel="stylesheet" href="styles/modals.css?v=96" />
 </head>
 
 <body>
@@ -182,27 +182,41 @@
 
     <div class="hud-row hud-actions">
       <button class="btn hud-btn" id="btn-tech"
-        title="Progression : Arbre Tech, Améliorations, Tableau Périodique, Encyclopédie & Succès [T]">
+        title="Progression : Arbre Tech, Améliorations, Tableau Périodique, Codex & Succès [T]">
         <span id="tech-dot" class="ready-dot" style="display:none;"></span>
         Tech [T]
       </button>
       <button class="btn hud-btn" id="btn-space" style="display:none;" title="Carte Spatiale [M]">Système [M]</button>
       <button class="btn hud-btn" id="btn-stats"
         title="Tableau de bord de production & consommation en direct [P]">Stats [P]</button>
-      <button class="btn hud-btn" id="btn-codex" title="Encyclopédie des recettes et ressources débloquées [G]">Codex
-        [G]</button>
       <button class="btn hud-btn" id="btn-craft" title="Fabrication manuelle simple [F]">Craft [F]</button>
+      <button class="btn hud-btn" id="btn-contracts" title="Contrats & Défis Galactiques [K]">
+        <span id="contracts-dot" class="ready-dot" style="display:none;"></span>
+        Contrats [K]
+      </button>
       <span class="hud-sep" aria-hidden="true"></span>
-      <button class="btn hud-btn" id="btn-elec" title="Calque Réseau Électrique [E]">Élec [E]</button>
-      <button class="btn hud-btn" id="btn-heat" title="Calque Thermique [H]">Therm [H]</button>
-      <button class="btn hud-btn" id="btn-zones"
-        title="Zones de Base : dessiner & nommer des zones (touche O : afficher/masquer)">Zones [O]</button>
-      <button class="btn hud-btn" id="btn-alt" title="Afficher recettes et filtres [Alt]">Alt</button>
-      <span class="hud-sep" aria-hidden="true"></span>
-      <button class="btn hud-btn" id="btn-tuto" title="Tutoriels & Guides rencontrés [?]">Tuto</button>
-      <button class="btn hud-btn" id="btn-music" title="Activer / Couper la musique d'ambiance">Musique</button>
-      <button class="btn hud-btn" id="btn-sfx" title="Activer / Couper les effets sonores">Son</button>
-      <button class="btn hud-btn" id="btn-save" title="Sauvegarder / Export JSON">Sauv.</button>
+      <div class="hud-dropdown-wrap" id="wrap-layers">
+        <button type="button" class="btn hud-btn" id="btn-layers" title="Afficher / masquer les calques visuels">Calques ▾</button>
+        <div class="hud-dropdown-menu" id="menu-layers">
+          <button type="button" class="btn hud-drop-item" id="btn-elec" title="Calque Réseau Électrique [E]"><span>Électricité</span><span class="hud-drop-key">E</span></button>
+          <button type="button" class="btn hud-drop-item" id="btn-heat" title="Calque Thermique [H]"><span>Thermique</span><span class="hud-drop-key">H</span></button>
+          <button type="button" class="btn hud-drop-item" id="btn-bottleneck" title="Calque Flux & Goulots d'étranglement [B]"><span>Flux / Goulots</span><span class="hud-drop-key">B</span></button>
+          <button type="button" class="btn hud-drop-item" id="btn-zones" title="Zones de Base : dessiner & nommer [O]"><span>Zones de Base</span><span class="hud-drop-key">O</span></button>
+          <button type="button" class="btn hud-drop-item" id="btn-alt" title="Afficher recettes et filtres [Alt]"><span>Icônes Recettes</span><span class="hud-drop-key">Alt</span></button>
+        </div>
+      </div>
+      <div class="hud-dropdown-wrap" id="wrap-sysmenu">
+        <button type="button" class="btn hud-btn" id="btn-sysmenu" title="Codex, Audio, Tutoriels & Sauvegarde">Menu ▾</button>
+        <div class="hud-dropdown-menu hud-dropdown-right" id="menu-sysmenu">
+          <button type="button" class="btn hud-drop-item" id="btn-codex" title="Encyclopédie & Calculateur [G]"><span>Codex &amp; Calculateur</span><span class="hud-drop-key">G</span></button>
+          <button type="button" class="btn hud-drop-item" id="btn-tuto" title="Tutoriels & Guides rencontrés"><span>Tutoriels</span><span class="hud-drop-key">?</span></button>
+          <div class="hud-drop-sep"></div>
+          <button type="button" class="btn hud-drop-item" id="btn-music" title="Activer / Couper la musique d'ambiance">Musique</button>
+          <button type="button" class="btn hud-drop-item" id="btn-sfx" title="Activer / Couper les effets sonores">Son</button>
+          <div class="hud-drop-sep"></div>
+          <button type="button" class="btn hud-drop-item" id="btn-save" title="Sauvegarder, Graine & Nouvelle Partie"><span>Sauvegarde / Partie</span><span class="hud-drop-key">JSON</span></button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -216,6 +230,10 @@
 
   <!-- Bottom-Right Interactive Minimap -->
   <div id="minimap-wrap" class="panel">
+    <button type="button" class="btn minimap-search-btn" id="btn-search" title="Rechercher un bâtiment, une recette, une zone ou un minerai [Ctrl+F]">
+      <span>Chercher sur la carte</span>
+      <span class="hud-drop-key">Ctrl+F</span>
+    </button>
     <canvas id="minimap" width="148" height="148"></canvas>
     <div class="minimap-foot">
       <span id="perf-text">60 UPS | 60 FPS</span>
@@ -320,24 +338,75 @@
   <div id="modal-save" class="modal-backdrop">
     <div class="save-modal panel">
       <div class="panel-head" style="margin:-14px -14px 12px -14px;">
-        <span>Sauvegarde & Transfert JSON</span>
+        <span>Sauvegarde, Graine & Nouvelle Partie</span>
         <button class="btn" data-close-modal>Fermer</button>
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;background:var(--bg-0);border:1px solid var(--border);border-radius:4px;margin-bottom:10px;font-size:12px;">
+        <span>Partie actuelle : <b id="cur-seed-lbl" style="font-family:var(--font-mono);color:var(--accent);">#73319</b> · <span id="cur-diff-lbl" style="color:var(--text-1);">Standard</span></span>
+        <button class="btn" id="btn-copy-seed" style="padding:2px 8px;font-size:11px;">Copier la graine</button>
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
         <button class="btn ok" id="btn-do-save">Sauvegarder</button>
         <button class="btn" id="btn-do-export">Exporter JSON</button>
         <button class="btn" id="btn-do-copy">Copier JSON</button>
         <button class="btn" id="btn-do-import">Importer JSON</button>
-        <button class="btn crit" id="btn-do-reset">Nouvelle Carte</button>
       </div>
       <textarea id="save-json" class="json-box" placeholder="Exportez ou collez une sauvegarde JSON..."></textarea>
+      <div style="margin-top:12px;padding:10px;background:var(--bg-0);border:1px solid var(--border);border-radius:4px;">
+        <div style="font-size:11px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;color:var(--text-2);margin-bottom:7px;">Lancer une Nouvelle Partie (Seed partageable)</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">
+          <select id="newgame-diff" style="flex:1;min-width:155px;padding:5px 8px;background:var(--bg-1);border:1px solid var(--border);border-radius:3px;color:var(--text-0);font-size:12px;">
+            <option value="relaxed">Détente (Riche)</option>
+            <option value="standard" selected>Standard</option>
+            <option value="hard">Industriel Extrême</option>
+          </select>
+          <input id="newgame-seed" type="number" min="1" max="99999999" placeholder="Graine (Seed)" style="width:120px;padding:5px 8px;background:var(--bg-1);border:1px solid var(--border);border-radius:3px;color:var(--text-0);font-family:var(--font-mono);font-size:12px;">
+          <button class="btn" id="btn-rand-seed" style="padding:5px 8px;font-size:11.5px;">Aléatoire</button>
+          <button class="btn crit" id="btn-do-reset" style="padding:5px 10px;font-size:12px;">Nouvelle Partie</button>
+        </div>
+        <div id="newgame-diff-desc" style="font-size:11px;color:var(--text-2);">Équilibrage normal (×1.0)</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Blueprints Library Modal [L] -->
+  <div id="modal-blueprints" class="modal-backdrop">
+    <div class="bp-modal panel">
+      <div class="panel-head" style="margin:-14px -14px 12px -14px;">
+        <span>Bibliothèque de Plans (Blueprints) [L]</span>
+        <button class="btn" data-close-modal>Fermer</button>
+      </div>
+      <div id="blueprints-body" class="bp-body"></div>
+    </div>
+  </div>
+
+  <!-- Quick Base Search Modal [Ctrl+F] -->
+  <div id="modal-search" class="modal-backdrop">
+    <div class="qs-modal panel">
+      <div class="panel-head" style="margin:-14px -14px 10px -14px;">
+        <span>Recherche Rapide sur la Planète [Ctrl+F]</span>
+        <button class="btn" data-close-modal>Fermer</button>
+      </div>
+      <input type="text" id="quick-search-input" class="qs-input" placeholder="Recette, bâtiment, zone ou minerai (ex : Circuit, Titane, Fonderie)..." autocomplete="off" />
+      <div id="quick-search-list" class="qs-list"></div>
+    </div>
+  </div>
+
+  <!-- Galactic Contracts Modal [K] -->
+  <div id="modal-contracts" class="modal-backdrop">
+    <div class="ct-modal panel">
+      <div class="panel-head" style="margin:-14px -14px 12px -14px;">
+        <span>Contrats &amp; Défis Galactiques [K]</span>
+        <button class="btn" data-close-modal>Fermer</button>
+      </div>
+      <div id="contracts-body" class="ct-body"></div>
     </div>
   </div>
 
   <!-- Floating Item Tooltip -->
   <div id="item-tooltip" class="panel" style="display:none;"></div>
 
-  <script type="module" src="src/main.js?v=85"></script>
+  <script type="module" src="src/main.js?v=96"></script>
 </body>
 
 </html>

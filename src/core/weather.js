@@ -53,13 +53,37 @@ export const WEATHER_DEFS = {
   },
   solar_flare: {
     id: 'solar_flare',
-    label: 'Éruption stellaire',
-    desc: 'Pic radiatif intense : solaire ×1.60 mais +15 °C à la surface !',
-    solarMult: 1.60,
+    label: 'Éruption solaire',
+    desc: 'Pic radiatif intense : solaire ×1.90 mais +18 °C à la surface — surveille tes radiateurs !',
+    solarMult: 1.90,
     windMult: 1.1,
-    tempDelta: 15,
-    coolMult: 0.82,
-    particle: 'heat'
+    tempDelta: 18,
+    coolMult: 0.80,
+    particle: 'heat',
+    isMajorEvent: true
+  },
+  eclipse: {
+    id: 'eclipse',
+    label: 'Éclipse orbitale',
+    desc: 'L\'étoile est masquée : solaire réduit à 12 % — tes Accumulateurs et centrales prennent le relais !',
+    solarMult: 0.12,
+    windMult: 0.90,
+    tempDelta: -8,
+    coolMult: 1.15,
+    particle: null,
+    isMajorEvent: true
+  },
+  meteor_rich: {
+    id: 'meteor_rich',
+    label: 'Chute de météorite riche',
+    desc: 'Un filon météoritique ultra-concentré (×3 richesse) vient de tomber près de ta base !',
+    solarMult: 0.92,
+    windMult: 1.15,
+    tempDelta: 3,
+    coolMult: 1.0,
+    particle: 'heat',
+    isMajorEvent: true,
+    spawnsMeteor: true
   },
   thermal_updraft: {
     id: 'thermal_updraft',
@@ -104,11 +128,11 @@ export const WEATHER_DEFS = {
 };
 
 const BIOME_EVENTS = {
-  temperate: ['wind_gust', 'rain'],
-  arid:      ['sandstorm', 'heatwave'],
-  volcanic:  ['solar_flare', 'thermal_updraft'],
-  cryo:      ['blizzard', 'aurora'],
-  threshold: ['quantum_flux', 'solar_flare']
+  temperate: ['wind_gust', 'rain', 'eclipse', 'solar_flare', 'meteor_rich'],
+  arid:      ['sandstorm', 'heatwave', 'eclipse', 'solar_flare', 'meteor_rich'],
+  volcanic:  ['solar_flare', 'thermal_updraft', 'meteor_rich'],
+  cryo:      ['blizzard', 'aurora', 'eclipse', 'meteor_rich'],
+  threshold: ['quantum_flux', 'solar_flare', 'meteor_rich']
 };
 
 export function createInitialWeather() {

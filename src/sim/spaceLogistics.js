@@ -1,13 +1,13 @@
-import { FIXED_DT } from '../data/constants.js?v=85';
-import { ITEMS } from '../data/items.js?v=85';
-import { BUILDINGS } from '../data/buildings.js?v=85';
-import { getBody, getSystem, getGalaxy, getGasGiants } from '../core/universeGen.js?v=85';
-import { State } from '../core/state.js?v=85';
-import { countInv, addInv, subInv } from './inventory.js?v=85';
-import { ensureOrbitalLogistics, getOrbitalItemLimit } from './entities.js?v=85';
-import { recordProd } from './prodStats.js?v=85';
+import { FIXED_DT } from '../data/constants.js?v=96';
+import { ITEMS } from '../data/items.js?v=96';
+import { BUILDINGS } from '../data/buildings.js?v=96';
+import { getBody, getSystem, getGalaxy, getGasGiants } from '../core/universeGen.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { countInv, addInv, subInv } from './inventory.js?v=96';
+import { ensureOrbitalLogistics, getOrbitalItemLimit } from './entities.js?v=96';
+import { recordProd } from './prodStats.js?v=96';
 
-export const CARGO_FUEL_ITEMS = ['h2cell', 'fuel', 'isotope'];
+export const CARGO_FUEL_ITEMS = ['h2cell', 'biofuel', 'fuel', 'isotope', 'fusion_core', 'antimatter'];
 export const DEFAULT_BATCH_SIZE = 25;
 export const BATCH_CHOICES = [10, 25, 50];
 const ROUTE_WINDOW_SEC = 120;
@@ -50,18 +50,24 @@ export function getFlightDurationSec(fromBodyId, toBodyId) {
 export function getFuelOptionsForScope(scope) {
   if (scope === 'universe') {
     return [
+      { item: 'antimatter', qty: 1 },
+      { item: 'fusion_core', qty: 1 },
       { item: 'isotope', qty: 2 },
       { item: 'fuel', qty: 5 }
     ];
   }
   if (scope === 'galaxy') {
     return [
+      { item: 'antimatter', qty: 1 },
+      { item: 'fusion_core', qty: 1 },
       { item: 'isotope', qty: 1 },
       { item: 'fuel', qty: 3 }
     ];
   }
   return [
+    { item: 'fusion_core', qty: 1 },
     { item: 'fuel', qty: 1 },
+    { item: 'biofuel', qty: 1 },
     { item: 'h2cell', qty: 2 }
   ];
 }

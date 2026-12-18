@@ -1,5 +1,5 @@
-import { ITEMS } from '../data/items.js?v=85';
-import { BIOMES } from '../data/universe.js?v=85';
+import { ITEMS } from '../data/items.js?v=96';
+import { BIOMES } from '../data/universe.js?v=96';
 
 export const Atlas = {
   tex: {},
@@ -206,11 +206,41 @@ export const Atlas = {
       this.tex.ore_oil = c;
     }
 
+    // Exotic & Bio Ores (bio, plasma_ore, ether_ore, neutronium_ore)
+    for (const exId of ['bio', 'plasma_ore', 'ether_ore', 'neutronium_ore']) {
+      const it = ITEMS[exId];
+      if (!it) continue;
+      const c = this.mk(32, 32);
+      const g = c.getContext('2d');
+      const isBio = exId === 'bio';
+      const nodes = [[10, 12, 6], [21, 10, 5], [16, 21, 7], [24, 22, 4.5], [8, 23, 4]];
+      for (const [nx, ny, nr] of nodes) {
+        g.fillStyle = it.color;
+        g.beginPath();
+        if (isBio) {
+          g.ellipse(nx, ny, nr, nr * 0.72, 0.4, 0, Math.PI * 2);
+        } else {
+          g.moveTo(nx, ny - nr);
+          g.lineTo(nx + nr * 0.75, ny);
+          g.lineTo(nx, ny + nr);
+          g.lineTo(nx - nr * 0.75, ny);
+          g.closePath();
+        }
+        g.fill();
+        g.fillStyle = it.hi;
+        g.beginPath();
+        g.arc(nx - nr * 0.22, ny - nr * 0.22, nr * 0.32, 0, Math.PI * 2);
+        g.fill();
+      }
+      this.tex['ore_' + exId] = c;
+    }
+
     // 3. Detailed 32x32 Graphical Dock & Inspector Icons
     const tierColors = {
       1: { bg: '#21252d', trim: '#b8c0cc', accent: '#edf1f7', badge: '#9aa4b2' },
       2: { bg: '#1b2833', trim: '#6cc0e8', accent: '#c9f0ff', badge: '#6cc0e8' },
-      3: { bg: '#2e2518', trim: '#e0ab4f', accent: '#ffe1a6', badge: '#e0ab4f' }
+      3: { bg: '#2e2518', trim: '#e0ab4f', accent: '#ffe1a6', badge: '#e0ab4f' },
+      4: { bg: '#271b36', trim: '#c78cff', accent: '#f5e3ff', badge: '#c78cff' }
     };
 
     const mkFrame = (bg, trim, tier = 0, drawFn) => {
@@ -275,8 +305,8 @@ export const Atlas = {
       });
     }
 
-    // Miners MK1-3
-    for (const tier of [1, 2, 3]) {
+    // Miners MK1-4
+    for (const tier of [1, 2, 3, 4]) {
       const tc = tierColors[tier];
       const key = tier === 1 ? 'icon_miner' : 'icon_miner' + tier;
       this.tex[key] = mkFrame(tc.bg, tc.trim, tier, g => {
@@ -294,8 +324,8 @@ export const Atlas = {
       });
     }
 
-    // Hydraulic Pumps MK1-3
-    for (const tier of [1, 2, 3]) {
+    // Hydraulic Pumps MK1-4
+    for (const tier of [1, 2, 3, 4]) {
       const tc = tierColors[tier];
       const key = tier === 1 ? 'icon_pump' : 'icon_pump' + tier;
       this.tex[key] = mkFrame('#182834', tier === 1 ? '#5cb3db' : tc.trim, tier, g => {
@@ -322,8 +352,8 @@ export const Atlas = {
       });
     }
 
-    // Furnaces MK1-3
-    for (const tier of [1, 2, 3]) {
+    // Furnaces MK1-4
+    for (const tier of [1, 2, 3, 4]) {
       const tc = tierColors[tier];
       const key = tier === 1 ? 'icon_furnace' : 'icon_furnace' + tier;
       this.tex[key] = mkFrame(tc.bg, tc.trim, tier, g => {
@@ -341,8 +371,8 @@ export const Atlas = {
       });
     }
 
-    // Assemblers MK1-3
-    for (const tier of [1, 2, 3]) {
+    // Assemblers MK1-4
+    for (const tier of [1, 2, 3, 4]) {
       const tc = tierColors[tier];
       const key = tier === 1 ? 'icon_assembler' : 'icon_assembler' + tier;
       this.tex[key] = mkFrame(tc.bg, tc.trim, tier, g => {
@@ -361,8 +391,8 @@ export const Atlas = {
       });
     }
 
-    // Chemical Plants MK1-3
-    for (const tier of [1, 2, 3]) {
+    // Chemical Plants MK1-4
+    for (const tier of [1, 2, 3, 4]) {
       const tc = tierColors[tier];
       const key = tier === 1 ? 'icon_chemplant' : 'icon_chemplant' + tier;
       this.tex[key] = mkFrame('#172928', tier === 1 ? '#5ec9b0' : tc.trim, tier, g => {
@@ -564,6 +594,20 @@ export const Atlas = {
       g.beginPath(); g.arc(16, 16, 6.2, 0, Math.PI * 2); g.stroke();
       g.fillStyle = '#fff3c4';
       g.beginPath(); g.arc(16, 16, 3.2, 0, Math.PI * 2); g.fill();
+    });
+
+    // Beacon (Surcadencement / Amplification Tower)
+    this.tex.icon_beacon = mkFrame('#1b2434', '#7cd2f5', 0, g => {
+      g.strokeStyle = 'rgba(124, 210, 245, 0.55)';
+      g.lineWidth = 1.4;
+      g.beginPath(); g.arc(16, 16, 11, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = '#31425c';
+      g.fillRect(10, 10, 12, 12);
+      g.strokeStyle = '#7cd2f5';
+      g.lineWidth = 1.6;
+      g.strokeRect(10.5, 10.5, 11, 11);
+      g.fillStyle = '#a8e6ff';
+      g.beginPath(); g.arc(16, 16, 3.6, 0, Math.PI * 2); g.fill();
     });
 
     // Silo

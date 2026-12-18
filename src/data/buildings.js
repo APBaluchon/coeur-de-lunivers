@@ -51,6 +51,10 @@ export const BUILDINGS = {
     id: 'miner3', family: 'miner', tier: 3, name: 'Foreuse MK3', cat: 2, key: '3', size: 2, buildable: true, unlocked: false, reqTech: 'j6a',
     cost: { alloy: 8, frame: 4, circuit: 8 }, mineRate: 6.0, speedMult: 3.5, powerMW: 2.8, heat: 26
   },
+  miner4: {
+    id: 'miner4', family: 'miner', tier: 4, name: 'Foreuse MK4', cat: 2, key: '1', size: 2, buildable: true, unlocked: false, reqTech: 's_mk4',
+    cost: { neutronium_ing: 4, quantum_proc: 2, diamond: 4 }, mineRate: 10.5, speedMult: 6.0, powerMW: 5.2, heat: 36
+  },
   pump: {
     id: 'pump', family: 'pump', tier: 1, name: 'Pompe MK1', cat: 2, key: '2', size: 2, buildable: true, unlocked: true,
     cost: { fe_p: 6, cu_p: 4 }, mineRate: 1.8, speedMult: 1.0, powerMW: 0.65, heat: 6
@@ -62,6 +66,10 @@ export const BUILDINGS = {
   pump3: {
     id: 'pump3', family: 'pump', tier: 3, name: 'Pompe MK3', cat: 2, key: '2', size: 2, buildable: true, unlocked: false, reqTech: 'j6a',
     cost: { alloy: 8, frame: 4, circuit: 8 }, mineRate: 6.4, speedMult: 3.5, powerMW: 2.4, heat: 15
+  },
+  pump4: {
+    id: 'pump4', family: 'pump', tier: 4, name: 'Pompe MK4', cat: 2, key: '2', size: 2, buildable: true, unlocked: false, reqTech: 's_mk4',
+    cost: { neutronium_ing: 4, quantum_proc: 2, biocryo: 4 }, mineRate: 11.2, speedMult: 6.0, powerMW: 4.5, heat: 22
   },
   furnace: {
     id: 'furnace', family: 'furnace', tier: 1, name: 'Fonderie MK1', cat: 2, key: '4', size: 2, buildable: true, unlocked: true,
@@ -75,6 +83,10 @@ export const BUILDINGS = {
     id: 'furnace3', family: 'furnace', tier: 3, name: 'Fonderie MK3', cat: 2, key: '6', size: 2, buildable: true, unlocked: false, reqTech: 'j6a',
     cost: { alloy: 10, shield: 4, circuit: 8 }, speedMult: 3.5, powerMW: 3.0, heat: 50
   },
+  furnace4: {
+    id: 'furnace4', family: 'furnace', tier: 4, name: 'Fonderie MK4', cat: 2, key: '3', size: 2, buildable: true, unlocked: false, reqTech: 's_mk4',
+    cost: { neutronium_ing: 4, plasma_cell: 4, quantum_proc: 2 }, speedMult: 5.5, powerMW: 5.4, heat: 64
+  },
   assembler: {
     id: 'assembler', family: 'assembler', tier: 1, name: 'Assembleur MK1', cat: 2, key: '7', size: 3, buildable: true, unlocked: false, reqTech: 's1_3',
     cost: { fe_p: 10, cu_p: 6, gear: 4 }, speedMult: 1.0, powerMW: 1.0, heat: 18
@@ -87,6 +99,10 @@ export const BUILDINGS = {
     id: 'assembler3', family: 'assembler', tier: 3, name: 'Assembleur MK3', cat: 2, key: '9', size: 3, buildable: true, unlocked: false, reqTech: 'j6b',
     cost: { alloy: 10, supra: 4, frame: 6, circuit: 10 }, speedMult: 3.5, powerMW: 3.6, heat: 36
   },
+  assembler4: {
+    id: 'assembler4', family: 'assembler', tier: 4, name: 'Assembleur MK4', cat: 2, key: '4', size: 3, buildable: true, unlocked: false, reqTech: 's_mk4',
+    cost: { neutronium_ing: 4, quantum_proc: 4, aicore: 4 }, speedMult: 5.5, powerMW: 6.2, heat: 48
+  },
   chemplant: {
     id: 'chemplant', family: 'chemplant', tier: 1, name: 'Usine Chimique MK1', cat: 2, key: '5', size: 3, buildable: true, unlocked: false, reqTech: 's2_4',
     cost: { steel: 10, cu_p: 8, circuit: 4 }, speedMult: 1.0, powerMW: 1.2, heat: 22
@@ -98,6 +114,10 @@ export const BUILDINGS = {
   chemplant3: {
     id: 'chemplant3', family: 'chemplant', tier: 3, name: 'Usine Chimique MK3', cat: 2, key: '5', size: 3, buildable: true, unlocked: false, reqTech: 'j6b',
     cost: { alloy: 10, cryo: 10, supra: 6, circuit: 10 }, speedMult: 3.5, powerMW: 4.2, heat: 42
+  },
+  chemplant4: {
+    id: 'chemplant4', family: 'chemplant', tier: 4, name: 'Usine Chimique MK4', cat: 2, key: '5', size: 3, buildable: true, unlocked: false, reqTech: 's_mk4',
+    cost: { neutronium_ing: 4, quantum_proc: 3, biocryo: 6 }, speedMult: 5.5, powerMW: 6.8, heat: 54
   },
 
   // --- ÉNERGIE & THERMIQUE ---
@@ -139,6 +159,10 @@ export const BUILDINGS = {
   },
 
   // --- STOCKAGE & LOGISTIQUE ORBITALE ---
+  beacon: {
+    id: 'beacon', family: 'beacon', tier: 0, name: 'Balise Surcad.', cat: 2, key: '6', size: 2, buildable: true, unlocked: false, reqTech: 'j2',
+    cost: { steel: 14, circuit: 12, cu_p: 10 }, powerMW: 4.5, heat: 14, beaconR: 5.5
+  },
   silo: {
     id: 'silo', family: 'silo', tier: 0, name: 'Silo Local', cat: 4, key: '1', size: 2, buildable: true, unlocked: false, reqTech: 's2_2',
     cost: { fe_p: 10, steel: 4 }, capacity: 500, powerMW: 0, heat: 0

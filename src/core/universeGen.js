@@ -1,6 +1,6 @@
-import { BIOMES } from '../data/universe.js?v=85';
-import { mulberry32 } from './math.js?v=85';
-import { State } from './state.js?v=85';
+import { BIOMES } from '../data/universe.js?v=96';
+import { mulberry32 } from './math.js?v=96';
+import { State } from './state.js?v=96';
 
 const STAR_CLASSES = {
   yellow: {
@@ -143,28 +143,31 @@ function buildSystemLanes(systems) {
 
 function pickRandomResources(rng, biomeId, isStartGalaxy, systemRole) {
   if (biomeId === 'temperate') {
-    const base = ['fe', 'cu', 'c', 'si', 'h2o'];
+    const base = ['fe', 'cu', 'c', 'si', 'h2o', 'bio'];
     if (!isStartGalaxy && rng() < 0.5) base.push(rng() < 0.5 ? 'oil' : 'ti');
-    return base;
+    if (!isStartGalaxy) base.push('neutronium_ore');
+    return [...new Set(base)];
   }
   if (biomeId === 'arid') {
     const res = ['oil', 'fe', 'cu', 'c'];
     if (rng() < 0.55) res.push('si');
+    if (rng() < 0.55) res.push('plasma_ore');
     if (systemRole === 'volcanic' || (!isStartGalaxy && rng() < 0.45)) res.push('ti');
+    if (!isStartGalaxy) res.push('neutronium_ore');
     return [...new Set(res)];
   }
   if (biomeId === 'volcanic') {
-    const res = ['ti', 'fe', 'si', 'c'];
-    if (rng() < 0.4) res.push('cu');
+    const res = ['ti', 'fe', 'cu', 'si', 'c', 'plasma_ore'];
+    if (!isStartGalaxy) res.push('neutronium_ore');
     return [...new Set(res)];
   }
   if (biomeId === 'cryo') {
-    const res = ['u', 'h2o', 'fe', 'si'];
-    if (rng() < 0.6) res.push('cu');
+    const res = ['u', 'h2o', 'fe', 'cu', 'si', 'ether_ore'];
+    if (!isStartGalaxy) res.push('neutronium_ore');
     return [...new Set(res)];
   }
   // threshold
-  return ['ti', 'u', 'fe', 'si', 'oil', 'h2o'];
+  return ['ti', 'u', 'fe', 'cu', 'si', 'oil', 'h2o', 'plasma_ore', 'ether_ore', 'neutronium_ore'];
 }
 
 function makeColonizeCost(biomeId, reqTech, isExtraGalaxy) {
@@ -185,18 +188,14 @@ function createProceduralGalaxy(galaxyIdx, seed, usedNames, universesOut) {
   const gId = `gal_${galaxyIdx}`;
   const reqTech = galaxyIdx === 0 ? null : 'j7';
 
-  // Position in Universe Map (clean non-overlapping cluster layout)
-  let ux;
-  let uy;
-  if (galaxyIdx === 0) { ux = 0.24; uy = 0.52; }
-  else if (galaxyIdx === 1) { ux = 0.56; uy = 0.28; }
-  else if (galaxyIdx === 2) { ux = 0.60; uy = 0.74; }
-  else if (galaxyIdx === 3) { ux = 0.84; uy = 0.48; }
-  else {
-    const ang = galaxyIdx * 2.39996;
-    const rad = 0.26 + ((galaxyIdx % 3) * 0.08);
-    ux = Math.max(0.12, Math.min(0.88, 0.5 + Math.cos(ang) * rad));
-    uy = Math.max(0.16, Math.min(0.84, 0.5 + Math.sin(ang) * rad));
+  // Position in Universe Map: unbounded phyllotaxis spiral in world pixels (min spacing ~220px -> ZERO overlap!)
+  let ux = 0;
+  let uy = 0;
+  if (galaxyIdx > 0) {
+    const ang = galaxyIdx * 2.3999632; // Golden angle
+    const rad = 225 * Math.sqrt(galaxyIdx);
+    ux = Math.cos(ang) * rad;
+    uy = Math.sin(ang) * rad * 0.86;
   }
 
   const galaxy = {
@@ -471,14 +470,34 @@ export function generateUniverse(seed, galaxyCount = 3) {
     createProceduralGalaxy(g, seed, usedNames, universe);
   }
 
-  // Connect galaxies with warp bridges
+  // Connect galaxies with a clean nearest-neighbor MST + short local warp links (no spaghetti crossings!)
   const gArr = Array.from(universe.galaxies.values());
-  for (let i = 1; i < gArr.length; i++) {
-    const parent = i <= 2 ? 0 : i - 1;
-    universe.intergalacticLanes.push([gArr[parent].id, gArr[i].id]);
-  }
-  if (gArr.length >= 3) {
-    universe.intergalacticLanes.push([gArr[1].id, gArr[2].id]);
+  if (gArr.length > 1) {
+    const connected = new Set([0]);
+    const hasEdge = (a, b) => universe.intergalacticLanes.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
+    while (connected.size < gArr.length) {
+      let bestA = -1, bestB = -1, bestD = Infinity;
+      for (const i of connected) {
+        for (let j = 0; j < gArr.length; j++) {
+          if (connected.has(j)) continue;
+          const d = Math.hypot(gArr[i].ux - gArr[j].ux, gArr[i].uy - gArr[j].uy);
+          if (d < bestD) { bestD = d; bestA = i; bestB = j; }
+        }
+      }
+      if (bestA === -1 || bestB === -1) break;
+      connected.add(bestB);
+      universe.intergalacticLanes.push([gArr[bestA].id, gArr[bestB].id]);
+    }
+    // Add short scenic cross-links between close neighboring galaxies
+    for (let i = 0; i < gArr.length; i++) {
+      let nearest = -1, bestD = Infinity;
+      for (let j = 0; j < gArr.length; j++) {
+        if (i === j || hasEdge(gArr[i].id, gArr[j].id)) continue;
+        const d = Math.hypot(gArr[i].ux - gArr[j].ux, gArr[i].uy - gArr[j].uy);
+        if (d < bestD && d < 320) { bestD = d; nearest = j; }
+      }
+      if (nearest !== -1) universe.intergalacticLanes.push([gArr[i].id, gArr[nearest].id]);
+    }
   }
 
   State.universe = universe;

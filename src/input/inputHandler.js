@@ -1,26 +1,30 @@
-import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=85';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=85';
+import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=96';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=96';
 import {
   BUILDINGS, isBeltType, isSorterType, isMinerType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=85';
-import { keyXY } from '../core/math.js?v=85';
-import { State } from '../core/state.js?v=85';
-import { getPlanetDayState } from '../core/planets.js?v=85';
-import { Sim } from '../sim/simulation.js?v=85';
-import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=85';
-import { getGeothermalMult } from '../sim/powerGrid.js?v=85';
+} from '../data/buildings.js?v=96';
+import { keyXY } from '../core/math.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { getPlanetDayState } from '../core/planets.js?v=96';
+import { Sim } from '../sim/simulation.js?v=96';
+import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=96';
+import { getGeothermalMult } from '../sim/powerGrid.js?v=96';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate
-} from '../sim/metrics.js?v=85';
+} from '../sim/metrics.js?v=96';
 import {
   getEntityDiagnostics, isFootprintCoveredByPower
-} from '../sim/diagnostics.js?v=85';
-import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=85';
-import { computeBeltPath } from '../sim/beltPath.js?v=85';
-import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=85';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=85';
-import { SFX } from '../audio/sfx.js?v=85';
-import { canvas, miniCanvas, Cam } from '../render/camera.js?v=85';
+} from '../sim/diagnostics.js?v=96';
+import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=96';
+import { computeBeltPath } from '../sim/beltPath.js?v=96';
+import {
+  undoAction, redoAction, recordHistoryOp, captureEntityBpMeta, beginUndoBatch, endUndoBatch
+} from '../sim/history.js?v=96';
+import { findAnomalyAt } from '../sim/anomalies.js?v=96';
+import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=96';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=96';
+import { SFX } from '../audio/sfx.js?v=96';
+import { canvas, miniCanvas, Cam } from '../render/camera.js?v=96';
 
 export const Input = {
   keys: new Set(),
@@ -45,6 +49,35 @@ export const Input = {
         return;
       }
       const k = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && k === 'z') {
+        e.preventDefault();
+        const res = e.shiftKey ? redoAction() : undoAction();
+        if (res.ok) {
+          SFX.play('click');
+          UI.toast(`${e.shiftKey ? 'Rétabli' : 'Annulé'} : ${res.label || 'Action'}`);
+          UI.renderInspector();
+        } else {
+          UI.toast(e.shiftKey ? 'Rien à rétablir.' : 'Rien à annuler.');
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && k === 'y') {
+        e.preventDefault();
+        const res = redoAction();
+        if (res.ok) {
+          SFX.play('click');
+          UI.toast(`Rétabli : ${res.label || 'Action'}`);
+          UI.renderInspector();
+        } else {
+          UI.toast('Rien à rétablir.');
+        }
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && k === 'f') {
+        e.preventDefault();
+        if (typeof UI.openQuickSearch === 'function') UI.openQuickSearch();
+        return;
+      }
       if ((e.ctrlKey || e.metaKey) && k === 'c') {
         e.preventDefault();
         const entIds = State.multiSelIds.length
@@ -131,6 +164,13 @@ export const Input = {
       else if (k === 'f') UI.toggleCraft();
       else if (k === 'e') { State.elecOverlay = !State.elecOverlay; if (State.elecOverlay) UI.triggerTutorial('tut_power'); UI.syncButtons(); }
       else if (k === 'h') { State.heatOverlay = !State.heatOverlay; if (State.heatOverlay) UI.triggerTutorial('tut_heat'); UI.syncButtons(); }
+      else if (k === 'b') {
+        State.bottleneckOverlay = !State.bottleneckOverlay;
+        UI.syncButtons();
+        UI.toast(State.bottleneckOverlay ? 'Calque Flux / Goulots activé (Vert=OK · Orange=Entrée · Rouge=Bloqué).' : 'Calque Flux désactivé.');
+      }
+      else if (k === 'l') { if (typeof UI.openBlueprints === 'function') UI.openBlueprints(); }
+      else if (k === 'k') { if (typeof UI.openContracts === 'function') UI.openContracts(); }
       else if (k === 'o') {
         if (e.shiftKey) {
           UI.toggleZonesPanel();
@@ -690,44 +730,49 @@ export const Input = {
     let placedCount = 0;
     let lastValid = start;
 
-    for (let i = 0; i < path.length; i++) {
-      const step = path[i];
-      if (i === 0) {
-        const k0 = keyXY(step.tx, step.ty);
-        const gid0 = State.ghostGrid.get(k0);
-        const g0 = gid0 ? State.ghosts.get(gid0) : null;
-        const e0 = Sim.getAt(step.tx, step.ty);
-        if (g0 && isBeltType(g0.type)) {
-          if (!g0.attachBeltToSorter && !g0.upgradeUnderBelt) g0.dir = step.dir;
-        } else if (e0 && isBeltType(e0.type)) {
-          if (this.canReorientAnchorBelt(e0)) e0.dir = step.dir;
+    beginUndoBatch('Ligne de tapis');
+    try {
+      for (let i = 0; i < path.length; i++) {
+        const step = path[i];
+        if (i === 0) {
+          const k0 = keyXY(step.tx, step.ty);
+          const gid0 = State.ghostGrid.get(k0);
+          const g0 = gid0 ? State.ghosts.get(gid0) : null;
+          const e0 = Sim.getAt(step.tx, step.ty);
+          if (g0 && isBeltType(g0.type)) {
+            if (!g0.attachBeltToSorter && !g0.upgradeUnderBelt) g0.dir = step.dir;
+          } else if (e0 && isBeltType(e0.type)) {
+            if (this.canReorientAnchorBelt(e0)) e0.dir = step.dir;
+          } else {
+            // Anchor was pending (no ghost placed on 1st click): place it NOW with the exact validated direction!
+            const ok0 = Sim.placeGhost(State.tool, step.tx, step.ty, step.dir);
+            if (ok0) {
+              placedCount++;
+              this.dragPlacedKeys.add(k0);
+              lastValid = { tx: step.tx, ty: step.ty };
+            }
+          }
+          continue;
+        }
+
+        State.toolDir = step.dir;
+        const ok = Sim.placeGhost(State.tool, step.tx, step.ty, step.dir);
+        if (ok) {
+          placedCount++;
+          this.dragPlacedKeys.add(keyXY(step.tx, step.ty));
+          lastValid = { tx: step.tx, ty: step.ty };
         } else {
-          // Anchor was pending (no ghost placed on 1st click): place it NOW with the exact validated direction!
-          const ok0 = Sim.placeGhost(State.tool, step.tx, step.ty, step.dir);
-          if (ok0) {
-            placedCount++;
-            this.dragPlacedKeys.add(k0);
+          // If tile already has a belt/ghost belt, allow chaining through/onto it
+          const ex = Sim.getAt(step.tx, step.ty);
+          const gid = State.ghostGrid.get(keyXY(step.tx, step.ty));
+          const exG = gid ? State.ghosts.get(gid) : null;
+          if ((ex && isBeltType(ex.type)) || (exG && isBeltType(exG.type))) {
             lastValid = { tx: step.tx, ty: step.ty };
           }
         }
-        continue;
       }
-
-      State.toolDir = step.dir;
-      const ok = Sim.placeGhost(State.tool, step.tx, step.ty, step.dir);
-      if (ok) {
-        placedCount++;
-        this.dragPlacedKeys.add(keyXY(step.tx, step.ty));
-        lastValid = { tx: step.tx, ty: step.ty };
-      } else {
-        // If tile already has a belt/ghost belt, allow chaining through/onto it
-        const ex = Sim.getAt(step.tx, step.ty);
-        const gid = State.ghostGrid.get(keyXY(step.tx, step.ty));
-        const exG = gid ? State.ghosts.get(gid) : null;
-        if ((ex && isBeltType(ex.type)) || (exG && isBeltType(exG.type))) {
-          lastValid = { tx: step.tx, ty: step.ty };
-        }
-      }
+    } finally {
+      endUndoBatch();
     }
 
     // Advance anchor to the clicked end tile so player can keep clicking indefinitely!
@@ -989,6 +1034,7 @@ export const Input = {
         State.selectedSorterId = null;
         State.selectedGhostId = null;
         State.selectedOre = null;
+        State.selectedAnomalyId = null;
         State.selectedLineIds = null;
         State.multiSelIds = [];
         State.multiSelSorterIds = [];
@@ -1020,11 +1066,26 @@ export const Input = {
         if (ore?.type === 'si') UI.triggerTutorial('tut_res_si');
         else if (ore?.type === 'h2o') UI.triggerTutorial('tut_res_h2o');
         else if (ore?.type === 'oil') UI.triggerTutorial('tut_res_oil');
+      } else if (findAnomalyAt(tx, ty)) {
+        const anom = findAnomalyAt(tx, ty);
+        State.selectedId = null;
+        State.selectedSorterId = null;
+        State.selectedGhostId = null;
+        State.selectedOre = null;
+        State.selectedAnomalyId = anom.id;
+        State.selectedLineIds = null;
+        State.multiSelIds = [];
+        State.multiSelSorterIds = [];
+        State.craftOpen = false;
+        SFX.play('click');
+        UI.syncButtons();
+        UI.renderInspector();
       } else {
         State.selectedId = null;
         State.selectedSorterId = null;
         State.selectedGhostId = null;
         State.selectedOre = null;
+        State.selectedAnomalyId = null;
         State.selectedLineIds = null;
         State.multiSelIds = [];
         State.multiSelSorterIds = [];
@@ -1034,16 +1095,37 @@ export const Input = {
       }
     } else if (State.tool === 'decon') {
       const sg = Sim.findSorterGhostAtWorldPos(wx, wy);
-      if (sg) { Sim.cancelGhost(sg); return; }
+      if (sg) {
+        recordHistoryOp({
+          kind: 'cancel_ghost', isSorterGhost: true, type: sg.type,
+          fromX: sg.fromX, fromY: sg.fromY, toX: sg.toX, toY: sg.toY, filter: sg.bpFilter || null
+        }, 'Annulation chantier Sorter');
+        Sim.cancelGhost(sg);
+        return;
+      }
       const hitSorter = Sim.findSorterAtWorldPos(wx, wy);
-      if (hitSorter) { hitSorter.deconReq = true; return; }
+      if (hitSorter) {
+        if (!hitSorter.deconReq) {
+          hitSorter.deconReq = true;
+          recordHistoryOp({
+            kind: 'decon_sorter', sorterId: hitSorter.id, type: hitSorter.type,
+            fromX: hitSorter.fromX, fromY: hitSorter.fromY, toX: hitSorter.toX, toY: hitSorter.toY,
+            filter: hitSorter.filter || null
+          }, 'Démolition Sorter');
+        }
+        return;
+      }
       const gid = State.ghostGrid.get(keyXY(tx, ty));
       if (gid) {
         const g = State.ghosts.get(gid);
         if (shiftKey && g && isBeltType(g.type)) {
           const n = Sim.cancelConnectedBeltGhosts(g);
           if (n > 1) UI.toast(`${n} chantiers de tapis annulés.`);
-        } else {
+        } else if (g) {
+          recordHistoryOp({
+            kind: 'cancel_ghost', isSorterGhost: false, type: g.type,
+            x: g.x, y: g.y, dir: g.dir, bpMeta: g.bpMeta || null
+          }, `Annulation chantier ${BUILDINGS[g.type]?.name || g.type}`);
           Sim.cancelGhost(g);
         }
         return;
@@ -1052,10 +1134,24 @@ export const Input = {
       if (e && e.type !== 'hub') {
         if (shiftKey && Sim.getBeltLaneInfo(e)) {
           const line = Sim.collectBeltLineEntities(e);
+          beginUndoBatch('Démolition ligne de tapis');
+          for (const item of line) {
+            if (!item.deconReq && item.type !== 'hub') {
+              recordHistoryOp({
+                kind: 'decon_entity', entityId: item.id, type: item.type,
+                x: item.x, y: item.y, dir: item.dir || 0, bpMeta: captureEntityBpMeta(item)
+              });
+            }
+          }
           const n = Sim.deconLine(line.map(x => x.id));
+          endUndoBatch();
           if (n > 0) UI.toast(`Démolition marquée sur toute la ligne (${n} cases).`);
-        } else {
+        } else if (!e.deconReq) {
           e.deconReq = true;
+          recordHistoryOp({
+            kind: 'decon_entity', entityId: e.id, type: e.type,
+            x: e.x, y: e.y, dir: e.dir || 0, bpMeta: captureEntityBpMeta(e)
+          }, `Démolition ${BUILDINGS[e.type]?.name || e.type}`);
         }
       }
     } else {

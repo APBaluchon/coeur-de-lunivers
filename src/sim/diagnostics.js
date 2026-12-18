@@ -1,11 +1,12 @@
-import { ITEMS, isLiquidResource } from '../data/items.js?v=85';
-import { BUILDINGS, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=85';
-import { RECIPES } from '../data/recipes.js?v=85';
-import { keyXY } from '../core/math.js?v=85';
-import { State } from '../core/state.js?v=85';
-import { getPlanetDayState } from '../core/planets.js?v=85';
-import { getNodeSupplyRadius, getGeothermalMult } from './powerGrid.js?v=85';
-import { countInv, getMissingCost, findNearestStorageWith } from './inventory.js?v=85';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=96';
+import { BUILDINGS, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=96';
+import { RECIPES } from '../data/recipes.js?v=96';
+import { keyXY } from '../core/math.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { getPlanetDayState } from '../core/planets.js?v=96';
+import { getNodeSupplyRadius, getGeothermalMult } from './powerGrid.js?v=96';
+import { countInv, getMissingCost, findNearestStorageWith } from './inventory.js?v=96';
+import { getPlanetAnomalyBonuses } from './anomalies.js?v=96';
 
 /**
  * Checks whether a footprint (tx, ty, size) is covered by any currently powered power node.
@@ -43,7 +44,8 @@ export function getEntityDiagnostics(e) {
     });
     return out;
   }
-  const thresh = 85 + State.heatThreshBonus;
+  const anomB = getPlanetAnomalyBonuses();
+  const thresh = 85 + State.heatThreshBonus + (anomB.heatThreshBonus || 0);
 
   // 1. Pylon isolated
   if (e.type === 'pylon' && !e.powered) {
@@ -61,8 +63,8 @@ export function getEntityDiagnostics(e) {
   }
 
   // 2. Coal generator without fuel
-  if (e.type === 'coalgen' && e.fuel <= 0 && (e.inv.c || 0) <= 0 && (e.inv.coke || 0) <= 0) {
-    const fuelHint = RECIPES.r_coke?.unlocked ? '<b>Charbon (C)</b> ou <b>Coke Raffiné (Cok)</b>' : '<b>Charbon (C)</b>';
+  if (e.type === 'coalgen' && e.fuel <= 0 && (e.inv.c || 0) <= 0 && (e.inv.coke || 0) <= 0 && (e.inv.biofuel || 0) <= 0) {
+    const fuelHint = RECIPES.r_coke?.unlocked ? '<b>Charbon (C)</b>, <b>Coke</b> ou <b>Bio-Carburant</b>' : '<b>Charbon (C)</b>';
     out.push({
       severity: 'warn',
       title: 'Centrale sans carburant',
@@ -75,11 +77,11 @@ export function getEntityDiagnostics(e) {
   }
 
   // 2b. Nuclear reactor without fuel
-  if (e.type === 'nuclear' && e.fuel <= 0 && (e.inv.u || 0) <= 0 && (e.inv.isotope || 0) <= 0) {
+  if (e.type === 'nuclear' && e.fuel <= 0 && (e.inv.u || 0) <= 0 && (e.inv.isotope || 0) <= 0 && (e.inv.fusion_core || 0) <= 0 && (e.inv.antimatter || 0) <= 0) {
     out.push({
       severity: 'warn',
       title: 'Réacteur sans combustible',
-      detail: `Alimente ce réacteur en <b>Uranium (U)</b> ou <b>Isotope Enrichi (Iso)</b> via un <b>Sorter</b> pour produire <b>${(def.genMW * State.powerGenMult).toFixed(1)} MW</b>.`,
+      detail: `Alimente ce réacteur en <b>Uranium</b>, <b>Isotope</b>, <b>Noyau de Fusion</b> ou <b>Antimatière</b> via un <b>Sorter</b> pour produire <b>${(def.genMW * State.powerGenMult).toFixed(1)} MW</b>.`,
       short: 'Sans combustible — alimente en Uranium (U) ou Isotope',
       actions: [
         { label: 'Poser Sorter', action: 'diag-tool', arg: 'sorter' }
@@ -310,4 +312,78 @@ export function getGhostDiagnostics(g) {
       'Récolte ou fabrique dans Craft [F] (ou annule avec [X])'
     ]
   };
+}
+
+/**
+ * Fast bottleneck classifier for the Flux/Bottleneck map overlay.
+ * Returns { status: 'ok' | 'starved' | 'blocked' | 'paused', label: string } or null for passive tiles.
+ */
+export function getEntityBottleneckStatus(e) {
+  if (!e) return null;
+  const def = BUILDINGS[e.type];
+  if (!def) return null;
+  if (e.paused) return { status: 'paused', label: 'PAUSE' };
+  const anomB = getPlanetAnomalyBonuses();
+  const thresh = 85 + State.heatThreshBonus + (anomB.heatThreshBonus || 0);
+
+  if (isExtractorType(e.type)) {
+    if (def.powerMW > 0 && !e.powered) return { status: 'blocked', label: 'ÉLEC' };
+    if (e.temp > thresh) return { status: 'blocked', label: 'CHAUD' };
+    const isPump = isPumpType(e.type);
+    let hasOre = false;
+    for (let dy = 0; dy < 2 && !hasOre; dy++) {
+      for (let dx = 0; dx < 2 && !hasOre; dx++) {
+        const o = State.ores.get(keyXY(e.x + dx, e.y + dy));
+        if (o && isLiquidResource(o.type) === isPump) hasOre = true;
+      }
+    }
+    if (!hasOre) return { status: 'blocked', label: 'VIDE' };
+    if (countInv(e.outInv) >= 10) return { status: 'blocked', label: 'PLEIN' };
+    if (State.powerSat < 0.9) return { status: 'starved', label: `${Math.round(State.powerSat * 100)}%` };
+    return { status: 'ok', label: 'OK' };
+  }
+
+  if (isCrafterType(e.type)) {
+    if (def.powerMW > 0 && !e.powered) return { status: 'blocked', label: 'ÉLEC' };
+    if (e.temp > thresh) return { status: 'blocked', label: 'CHAUD' };
+    const rec = RECIPES[e.recipeId];
+    if (!rec || !rec.unlocked) return { status: 'starved', label: 'RECETTE' };
+    if (countInv(e.outInv) >= 12) return { status: 'blocked', label: 'PLEIN' };
+    if (!e.active) return { status: 'starved', label: 'ENTRÉE' };
+    if (State.powerSat < 0.9) return { status: 'starved', label: `${Math.round(State.powerSat * 100)}%` };
+    return { status: 'ok', label: 'OK' };
+  }
+
+  if (e.type === 'coalgen') {
+    if (e.fuel <= 0 && (e.inv.c || 0) <= 0 && (e.inv.coke || 0) <= 0 && (e.inv.biofuel || 0) <= 0) {
+      return { status: 'starved', label: 'CARB.' };
+    }
+    return { status: 'ok', label: 'OK' };
+  }
+  if (e.type === 'nuclear') {
+    if (e.fuel <= 0 && (e.inv.u || 0) <= 0 && (e.inv.isotope || 0) <= 0 && (e.inv.fusion_core || 0) <= 0 && (e.inv.antimatter || 0) <= 0) {
+      return { status: 'starved', label: 'COMB.' };
+    }
+    if (e.temp > thresh) return { status: 'blocked', label: 'CHAUD' };
+    return { status: 'ok', label: 'OK' };
+  }
+  if (e.type === 'solar') {
+    const ds = getPlanetDayState();
+    if (ds.isNight) return { status: 'starved', label: 'NUIT' };
+    return { status: 'ok', label: 'OK' };
+  }
+  if (e.type === 'dyson_receiver') {
+    if (!e.active) return { status: 'starved', label: 'DYSON' };
+    return { status: 'ok', label: 'OK' };
+  }
+  if (e.type === 'orbital_hub') {
+    if (!e.powered) return { status: 'blocked', label: 'ÉLEC' };
+    if ((e.cargoCount || 0) <= 0) return { status: 'starved', label: 'CARGO' };
+    if (countInv(e.fuelInv) <= 0) return { status: 'starved', label: 'CARB.' };
+    return { status: 'ok', label: 'OK' };
+  }
+  if (e.type === 'pylon' && !e.powered) {
+    return { status: 'blocked', label: 'ISOLÉ' };
+  }
+  return null;
 }

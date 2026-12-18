@@ -1,13 +1,13 @@
-import { WORLD_R, FIXED_DT } from '../data/constants.js?v=85';
-import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=85';
-import { mulberry32, keyXY } from './math.js?v=85';
-import { State } from './state.js?v=85';
-import { getGalaxy, getSystem, getBody, expandUniverseWithNewGalaxy } from './universeGen.js?v=85';
-import { createInitialWeather, getWeatherDef } from './weather.js?v=85';
-import { createProdStats } from '../sim/prodStats.js?v=85';
-import { createEntity } from '../sim/entities.js?v=85';
-import { spawnDrones } from '../sim/drones.js?v=85';
-import { subInv } from '../sim/inventory.js?v=85';
+import { WORLD_R, FIXED_DT } from '../data/constants.js?v=96';
+import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=96';
+import { mulberry32, keyXY } from './math.js?v=96';
+import { State } from './state.js?v=96';
+import { getGalaxy, getSystem, getBody, expandUniverseWithNewGalaxy } from './universeGen.js?v=96';
+import { createInitialWeather, getWeatherDef } from './weather.js?v=96';
+import { createProdStats } from '../sim/prodStats.js?v=96';
+import { createEntity } from '../sim/entities.js?v=96';
+import { spawnDrones } from '../sim/drones.js?v=96';
+import { subInv } from '../sim/inventory.js?v=96';
 
 export function getActivePlanet() {
   return State.planets.get(State.activePlanetId) || null;
@@ -140,7 +140,7 @@ export function createPlanetState(bodyId, baseSeed) {
           if (Math.abs(tx) < 5 && Math.abs(ty) < 5) continue;
           if (Math.abs(tx) >= WORLD_R - 1 || Math.abs(ty) >= WORLD_R - 1) continue;
           const dist = Math.hypot(tx, ty);
-          const amt = Math.floor(base * richness * (1 + dist / 30) * (0.8 + rng() * 0.45));
+          const amt = Math.floor(base * richness * (State.diffRichnessMult || 1) * (1 + dist / 30) * (0.8 + rng() * 0.45));
           planet.ores.set(keyXY(tx, ty), { type, amount: amt, max: amt });
         }
       }
@@ -199,15 +199,48 @@ export function expandPlanetOuterOres(planet, baseSeed = State.seed) {
   if (!resList || !resList.length) return;
 
   // Check if planet already has deposits in the expanded outer ring (|x| >= 65 or |y| >= 65)
-  for (const k of planet.ores.keys()) {
+  let hasOuterRing = false;
+  const existingTypes = new Set();
+  for (const [k, o] of planet.ores.entries()) {
+    if (o?.type) existingTypes.add(o.type);
     const [ox, oy] = k.split(',').map(Number);
-    if (Math.abs(ox) >= 65 || Math.abs(oy) >= 65) return;
+    if (Math.abs(ox) >= 65 || Math.abs(oy) >= 65) hasOuterRing = true;
   }
 
   let hash = (baseSeed || 73319) ^ 0x5f3759df;
   for (let i = 0; i < planet.id.length; i++) hash = ((hash * 31) + planet.id.charCodeAt(i)) >>> 0;
   const rng = mulberry32(hash);
   const richness = planet.richness ?? body?.richness ?? 1.0;
+
+  // Ensure new exotic/bio ores appear on existing planets if missing
+  const missingExotics = resList.filter(r =>
+    (r === 'bio' || r === 'plasma_ore' || r === 'ether_ore' || r === 'neutronium_ore') && !existingTypes.has(r)
+  );
+  for (const exType of missingExotics) {
+    for (let p = 0; p < 5; p++) {
+      const a = rng() * Math.PI * 2;
+      const d = 34 + rng() * (WORLD_R - 46);
+      const cx = Math.round(Math.cos(a) * d);
+      const cy = Math.round(Math.sin(a) * d);
+      const rad = 2 + Math.floor(rng() * 2);
+      for (let dy = -rad; dy <= rad; dy++) {
+        for (let dx = -rad; dx <= rad; dx++) {
+          if (Math.hypot(dx, dy) <= rad + 0.35) {
+            const tx = cx + dx;
+            const ty = cy + dy;
+            if (Math.abs(tx) >= WORLD_R - 1 || Math.abs(ty) >= WORLD_R - 1) continue;
+            const k = keyXY(tx, ty);
+            if (!planet.ores.has(k)) {
+              const amt = Math.floor(1400 * richness * (0.85 + rng() * 0.4));
+              planet.ores.set(k, { type: exType, amount: amt, max: amt });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  if (hasOuterRing) return;
 
   for (let i = 0; i < 76; i++) {
     const a = rng() * Math.PI * 2;

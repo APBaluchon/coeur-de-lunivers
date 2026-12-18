@@ -1,9 +1,10 @@
-import { BUILDINGS, isBeltType, isSorterType, isExtractorType, isPumpType, isCrafterType } from '../data/buildings.js?v=85';
-import { isLiquidResource } from '../data/items.js?v=85';
-import { RECIPES } from '../data/recipes.js?v=85';
-import { keyXY } from '../core/math.js?v=85';
-import { State } from '../core/state.js?v=85';
-import { getGasGiants } from '../core/universeGen.js?v=85';
+import { BUILDINGS, isBeltType, isSorterType, isExtractorType, isPumpType, isCrafterType } from '../data/buildings.js?v=96';
+import { isLiquidResource } from '../data/items.js?v=96';
+import { RECIPES } from '../data/recipes.js?v=96';
+import { keyXY } from '../core/math.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { getGasGiants } from '../core/universeGen.js?v=96';
+import { getEntityModuleEffects } from './modules.js?v=96';
 
 export const BELT_ITEM_SPACING = 0.34;
 
@@ -119,12 +120,16 @@ export function computeTheoreticalRates(planets, includeGasGiants = false) {
             }
           }
         }
-        if (oreType) addP(oreType, getMinerRate(e.type, 1.0) * 60);
+        if (oreType) {
+          const mFx = getEntityModuleEffects(e);
+          addP(oreType, getMinerRate(e.type, 1.0) * mFx.speedMult * (1 + mFx.prodBonus) * 60);
+        }
       } else if (isCrafterType(e.type) && e.recipeId && RECIPES[e.recipeId]) {
         const rates = getCrafterRates(e.type, e.recipeId, 1.0);
         if (rates) {
-          for (const inp of rates.inputs) addC(inp.id, inp.perSec * 60);
-          for (const out of rates.outputs) addP(out.id, out.perSec * 60);
+          const mFx = getEntityModuleEffects(e);
+          for (const inp of rates.inputs) addC(inp.id, inp.perSec * mFx.speedMult * 60);
+          for (const out of rates.outputs) addP(out.id, out.perSec * mFx.speedMult * (1 + mFx.prodBonus) * 60);
         }
       } else if (e.type === 'coalgen') {
         const def = BUILDINGS.coalgen;

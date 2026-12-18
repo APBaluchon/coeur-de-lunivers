@@ -1,15 +1,16 @@
-import { FIXED_DT } from './data/constants.js?v=85';
-import { State } from './core/state.js?v=85';
-import { generateWorld } from './core/worldGen.js?v=85';
-import { SaveSys } from './core/saveSystem.js?v=85';
-import { Sim } from './sim/simulation.js?v=85';
-import { SFX } from './audio/sfx.js?v=85';
-import { Atlas } from './render/atlas.js?v=85';
-import { initViewport, Cam } from './render/camera.js?v=85';
-import { Render } from './render/renderer.js?v=85';
-import { drawMinimap } from './render/minimap.js?v=85';
-import { Input } from './input/inputHandler.js?v=85';
-import { UI } from './ui/index.js?v=85';
+import { FIXED_DT } from './data/constants.js?v=96';
+import { ITEMS } from './data/items.js?v=96';
+import { State } from './core/state.js?v=96';
+import { generateWorld } from './core/worldGen.js?v=96';
+import { SaveSys } from './core/saveSystem.js?v=96';
+import { Sim } from './sim/simulation.js?v=96';
+import { SFX } from './audio/sfx.js?v=96';
+import { Atlas } from './render/atlas.js?v=96';
+import { initViewport, Cam } from './render/camera.js?v=96';
+import { Render } from './render/renderer.js?v=96';
+import { drawMinimap } from './render/minimap.js?v=96';
+import { Input } from './input/inputHandler.js?v=96';
+import { UI } from './ui/index.js?v=96';
 
 // Expose UI for debugging / console inspection
 window.UI = UI;
@@ -20,9 +21,14 @@ Sim.setOnEntityRemoved(() => UI.closeInspector());
 Sim.setOnWeatherChange((planet, w) => {
   if (w.id === 'clear') {
     UI.toast(`${planet.name} : retour au calme météorologique.`);
+  } else if (w._meteorInfo) {
+    SFX.play('weather');
+    const mi = w._meteorInfo;
+    const iName = ITEMS[mi.type]?.name || mi.type;
+    UI.toast(`Météorite riche (${planet.name}) : filon de ${iName} tombé en (${mi.tx}, ${mi.ty}) !`);
   } else {
     SFX.play('weather');
-    UI.toast(`Météo (${planet.name}) — ${w.label} : ${w.desc}`);
+    UI.toast(`Événement (${planet.name}) — ${w.label} : ${w.desc}`);
   }
 });
 

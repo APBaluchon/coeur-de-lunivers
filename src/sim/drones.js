@@ -1,16 +1,16 @@
-import { BUILDINGS } from '../data/buildings.js?v=85';
-import { State } from '../core/state.js?v=85';
+import { BUILDINGS } from '../data/buildings.js?v=96';
+import { State } from '../core/state.js?v=96';
 import {
   getHub, createEntity, removeEntity, cancelGhost,
   ensureSiloLogistics, getSiloItemLimit, getEffectiveSiloCap, getDroneMinBatch,
   ensureOrbitalLogistics, getOrbitalItemLimit
-} from './entities.js?v=85';
+} from './entities.js?v=96';
 import {
   addInv, subInv, countInv, getSiloCap,
   planBuildPickups, findNearestDeposit
-} from './inventory.js?v=85';
-import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=85';
-import { SFX } from '../audio/sfx.js?v=85';
+} from './inventory.js?v=96';
+import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=96';
+import { SFX } from '../audio/sfx.js?v=96';
 
 export function spawnDrones() {
   const hub = getHub();
@@ -370,6 +370,8 @@ export function updateDrones(dt) {
                     recipeId: old.recipeId,
                     recipeAuto: old.recipeAuto,
                     progress: old.progress,
+                    prodProgress: old.prodProgress || 0,
+                    modules: Array.isArray(old.modules) ? [...old.modules] : [],
                     filter: old.filter,
                     items: old.items ? old.items.map(it => ({ ...it })) : null
                   };
@@ -381,6 +383,8 @@ export function updateDrones(dt) {
                   b.recipeId = saved.recipeId;
                   b.recipeAuto = saved.recipeAuto;
                   b.progress = saved.progress;
+                  b.prodProgress = saved.prodProgress;
+                  b.modules = saved.modules;
                   b.filter = saved.filter;
                   if (b.items && saved.items) b.items = saved.items;
                   if (wasSelected) State.selectedId = b.id;
@@ -483,6 +487,9 @@ export function updateDrones(dt) {
                 }
                 for (const [k, q] of Object.entries(e.inv || {})) ref[k] = (ref[k] || 0) + q;
                 for (const [k, q] of Object.entries(e.outInv || {})) ref[k] = (ref[k] || 0) + q;
+                if (Array.isArray(e.modules)) {
+                  for (const mid of e.modules) ref[mid] = (ref[mid] || 0) + 1;
+                }
                 removeSortersAttachedToEntity(e, ref);
                 removeEntity(e);
                 d.cargo = ref;

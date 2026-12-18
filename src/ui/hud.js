@@ -1,24 +1,26 @@
-import { ITEMS } from '../data/items.js?v=85';
-import { BUILDINGS, getFamily } from '../data/buildings.js?v=85';
-import { TECH_TREE } from '../data/techTree.js?v=85';
-import { State } from '../core/state.js?v=85';
+import { ITEMS } from '../data/items.js?v=96';
+import { BUILDINGS, getFamily } from '../data/buildings.js?v=96';
+import { TECH_TREE } from '../data/techTree.js?v=96';
+import { State } from '../core/state.js?v=96';
 import {
   getActivePlanet, getGlobalHubCount, getSystemDysonMW, getSpaceVisionLevel, getPlanetDayState
-} from '../core/planets.js?v=85';
-import { Sim } from '../sim/simulation.js?v=85';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=85';
-import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=85';
-import { collectEmpireAlerts } from '../sim/alerts.js?v=85';
-import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=85';
-import { checkAchievements } from '../sim/achievements.js?v=85';
-import { Atlas } from '../render/atlas.js?v=85';
-import { canvas } from '../render/camera.js?v=85';
-import { SFX } from '../audio/sfx.js?v=85';
-import { Music } from '../audio/music.js?v=85';
-import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=85';
-import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=85';
-import { morphInnerHtml } from './domMorph.js?v=85';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=85';
+} from '../core/planets.js?v=96';
+import { Sim } from '../sim/simulation.js?v=96';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=96';
+import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=96';
+import { collectEmpireAlerts } from '../sim/alerts.js?v=96';
+import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=96';
+import { checkAchievements } from '../sim/achievements.js?v=96';
+import { hasReadyContract } from '../sim/contracts.js?v=96';
+import { hasFundableMegaProject } from '../sim/megaprojects.js?v=96';
+import { Atlas } from '../render/atlas.js?v=96';
+import { canvas } from '../render/camera.js?v=96';
+import { SFX } from '../audio/sfx.js?v=96';
+import { Music } from '../audio/music.js?v=96';
+import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=96';
+import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=96';
+import { morphInnerHtml } from './domMorph.js?v=96';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=96';
 
 export function toast(msg) {
   const box = document.getElementById('toast-box');
@@ -31,12 +33,22 @@ export function toast(msg) {
 
 export function closeModals() {
   document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
+  document.querySelectorAll('.hud-dropdown-wrap.open').forEach(w => w.classList.remove('open'));
 }
 
 export function syncButtons() {
   document.getElementById('btn-craft').classList.toggle('active', State.craftOpen);
   document.getElementById('btn-elec').classList.toggle('active', State.elecOverlay);
   document.getElementById('btn-heat').classList.toggle('active', State.heatOverlay);
+  document.getElementById('btn-bottleneck')?.classList.toggle('active', Boolean(State.bottleneckOverlay));
+  const layersBtn = document.getElementById('btn-layers');
+  if (layersBtn) {
+    const activeCount = [State.elecOverlay, State.heatOverlay, State.bottleneckOverlay, State.zonesOverlay].filter(Boolean).length;
+    layersBtn.classList.toggle('active', activeCount > 0);
+    layersBtn.textContent = activeCount > 0 ? `Calques (${activeCount}) ▾` : 'Calques ▾';
+  }
+  const ctDot = document.getElementById('contracts-dot');
+  if (ctDot) ctDot.style.display = (hasReadyContract() || hasFundableMegaProject()) ? 'inline-block' : 'none';
   const zBtn = document.getElementById('btn-zones');
   if (zBtn) {
     const zOpen = Boolean(document.getElementById('zones-panel')?.classList.contains('open'));
@@ -76,11 +88,12 @@ export function getCatItems(cat) {
   }
   if (cat === 2) {
     return [
-      { group: 'miner',     label: 'Foreuse',    key: '1', tiers: [BUILDINGS.miner, BUILDINGS.miner2, BUILDINGS.miner3] },
-      { group: 'pump',      label: 'Pompe',      key: '2', tiers: [BUILDINGS.pump, BUILDINGS.pump2, BUILDINGS.pump3] },
-      { group: 'furnace',   label: 'Fonderie',   key: '3', tiers: [BUILDINGS.furnace, BUILDINGS.furnace2, BUILDINGS.furnace3] },
-      { group: 'assembler', label: 'Assembleur', key: '4', tiers: [BUILDINGS.assembler, BUILDINGS.assembler2, BUILDINGS.assembler3] },
-      { group: 'chemplant', label: 'Chimique',   key: '5', tiers: [BUILDINGS.chemplant, BUILDINGS.chemplant2, BUILDINGS.chemplant3] }
+      { group: 'miner',     label: 'Foreuse',    key: '1', tiers: [BUILDINGS.miner, BUILDINGS.miner2, BUILDINGS.miner3, BUILDINGS.miner4] },
+      { group: 'pump',      label: 'Pompe',      key: '2', tiers: [BUILDINGS.pump, BUILDINGS.pump2, BUILDINGS.pump3, BUILDINGS.pump4] },
+      { group: 'furnace',   label: 'Fonderie',   key: '3', tiers: [BUILDINGS.furnace, BUILDINGS.furnace2, BUILDINGS.furnace3, BUILDINGS.furnace4] },
+      { group: 'assembler', label: 'Assembleur', key: '4', tiers: [BUILDINGS.assembler, BUILDINGS.assembler2, BUILDINGS.assembler3, BUILDINGS.assembler4] },
+      { group: 'chemplant', label: 'Chimique',   key: '5', tiers: [BUILDINGS.chemplant, BUILDINGS.chemplant2, BUILDINGS.chemplant3, BUILDINGS.chemplant4] },
+      { ...BUILDINGS.beacon, key: '6' }
     ];
   }
   if (cat === 3) {
@@ -99,6 +112,7 @@ export function getCatItems(cat) {
   return [
     { ...BUILDINGS.silo, key: '1' },
     { ...BUILDINGS.orbital_hub, key: '2' },
+    { id: 'blueprints', name: 'Plans', key: 'L', unlocked: true },
     { id: 'inspect', name: 'Inspecter', key: 'Échap', unlocked: true },
     { id: 'decon',   name: 'Démolir',   key: 'X',     unlocked: true }
   ];
@@ -236,15 +250,32 @@ export function renderDock() {
       ? ' — Coût : ' + Object.entries(it.cost).map(([k, q]) => `${q} ${ITEMS[k]?.sym || k}`).join(', ')
       : '';
     const rateTxt = spdTxt ? ` (${spdTxt})` : '';
-    const keyLabel = (it.id === 'inspect' || it.id === 'decon') ? entry.key : String(visIdx + 1);
+    const keyLabel = (it.id === 'inspect' || it.id === 'decon' || it.id === 'blueprints') ? entry.key : String(visIdx + 1);
     b.title = `${it.name}${rateTxt}${costTxt}${hasMultipleTiers ? ' — Cliquer pour choisir le niveau MK' : ''}`;
 
     const arrowHtml = hasMultipleTiers ? '<span class="slot-tier-arrow">▲</span>' : '';
     b.innerHTML = `<span class="slot-key">${keyLabel}</span>${arrowHtml}<canvas class="slot-canvas" width="32" height="32"></canvas><span class="slot-name">${it.name}</span>${spdTxt ? `<span class="slot-rate">${spdTxt}</span>` : ''}`;
-    drawIconOnCanvas(b.querySelector('canvas'), 'icon_' + it.id);
+    if (it.id === 'blueprints') {
+      const c = b.querySelector('canvas').getContext('2d');
+      c.strokeStyle = '#7cd2f5';
+      c.fillStyle = 'rgba(124, 210, 245, 0.16)';
+      c.lineWidth = 2;
+      c.fillRect(5, 5, 22, 22);
+      c.strokeRect(5, 5, 22, 22);
+      c.lineWidth = 1.5;
+      c.strokeRect(9, 9, 6, 6);
+      c.strokeRect(17, 17, 6, 6);
+      c.beginPath(); c.moveTo(15, 12); c.lineTo(20, 12); c.lineTo(20, 17); c.stroke();
+    } else {
+      drawIconOnCanvas(b.querySelector('canvas'), 'icon_' + it.id);
+    }
 
     b.onclick = ev => {
       ev.stopPropagation();
+      if (it.id === 'blueprints') {
+        window.dispatchEvent(new CustomEvent('open-blueprints-modal'));
+        return;
+      }
       if (hasMultipleTiers) {
         const opening = State.openTierFamily !== entry.group;
         State.openTierFamily = opening ? entry.group : null;
@@ -409,7 +440,15 @@ export function updateHUD(renderInspector) {
   const cycleChip = document.getElementById('chip-cycle');
   if (cycleChip) {
     const wActive = dayState.weather && dayState.weather.id !== 'clear';
-    const cLabel = wActive ? `${dayState.icon} ${dayState.clockStr} · ${dayState.weather.label}` : `${dayState.icon} ${dayState.clockStr}`;
+    const shortWeather = {
+      meteor_rich: 'Météorite',
+      eclipse: 'Éclipse',
+      solar_flare: 'Éruption',
+      wind_gust: 'Rafales',
+      storm: 'Tempête'
+    };
+    const wShort = wActive ? (shortWeather[dayState.weather.id] || dayState.weather.label.split(' ')[0]) : '';
+    const cLabel = wActive ? `${dayState.icon} ${dayState.clockStr} · ${wShort}` : `${dayState.icon} ${dayState.clockStr}`;
     if (cycleChip.textContent !== cLabel) cycleChip.textContent = cLabel;
     cycleChip.classList.toggle('warn', Boolean(wActive && (dayState.weather.solarMult < 0.7 || dayState.weather.tempDelta > 8)));
     const sunPct = Math.round(dayState.solarFactor * 100);

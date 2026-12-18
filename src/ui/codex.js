@@ -1,17 +1,88 @@
-import { ITEMS, isLiquidResource } from '../data/items.js?v=85';
-import { BUILDINGS, isFurnaceType, isAssemblerType, isChemPlantType, isMinerType, isPumpType } from '../data/buildings.js?v=85';
-import { RECIPES } from '../data/recipes.js?v=85';
-import { State } from '../core/state.js?v=85';
-import { Sim } from '../sim/simulation.js?v=85';
-import { getCrafterRates, getMinerRate, formatRate, formatNum } from '../sim/metrics.js?v=85';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=85';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=96';
+import { BUILDINGS, isFurnaceType, isAssemblerType, isChemPlantType, isMinerType, isPumpType } from '../data/buildings.js?v=96';
+import { RECIPES } from '../data/recipes.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { Sim } from '../sim/simulation.js?v=96';
+import { getCrafterRates, getMinerRate, computeTheoreticalRates, formatRate, formatNum } from '../sim/metrics.js?v=96';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=96';
 
 const CodexState = {
   filter: 'all', // 'all' | 'craft' | 'raw' | 'furnace' | 'assembler' | 'hand'
   query: '',
   selectedItemId: 'fe_p',
-  history: []
+  history: [],
+  detailTab: 'info', // 'info' | 'calc'
+  calcTarget: 30,
+  calcTier: 1
 };
+
+function getMachineIdForTier(family, tier) {
+  const t = Math.max(1, Math.min(4, tier || 1));
+  const id = t === 1 ? family : `${family}${t}`;
+  return BUILDINGS[id] ? id : family;
+}
+
+function findPrimaryRecipeFor(itemId) {
+  const all = Object.values(RECIPES).filter(r => r.out && r.out[itemId] > 0);
+  if (!all.length) return null;
+  // Prefer standard non-catalyzed unlocked recipe first
+  const nonCat = all.filter(r => !r.id.endsWith('_cat') && r.id !== 'r_h2o_atm');
+  const pool = nonCat.length ? nonCat : all;
+  return pool.find(r => r.unlocked) || pool[0];
+}
+
+/**
+ * Recursively computes the full production chain needed for `targetPerMin` of `rootItemId`
+ * at the requested machine tier (1..3), aggregating every intermediate and raw step.
+ */
+export function computeProductionChain(rootItemId, targetPerMin, tier = 1) {
+  const agg = new Map(); // itemId -> { itemId, perMin, depth, isRaw, machineId, machineCount }
+  const walk = (itemId, perMin, depth, path) => {
+    if (!ITEMS[itemId] || perMin <= 0.001 || depth > 12 || path.has(itemId)) return;
+    const prev = agg.get(itemId);
+    if (prev) {
+      prev.perMin += perMin;
+      prev.depth = Math.max(prev.depth, depth);
+    } else {
+      agg.set(itemId, { itemId, perMin, depth, isRaw: Boolean(ITEMS[itemId].raw), machineId: null, machineCount: 0 });
+    }
+    const rec = !ITEMS[itemId].raw ? findPrimaryRecipeFor(itemId) : null;
+    if (rec) {
+      const outQty = rec.out[itemId] || 1;
+      const craftsPerMin = perMin / outQty;
+      const nextPath = new Set(path);
+      nextPath.add(itemId);
+      for (const [inId, inQty] of Object.entries(rec.in || {})) {
+        walk(inId, craftsPerMin * inQty, depth + 1, nextPath);
+      }
+    }
+  };
+  walk(rootItemId, Math.max(1, Number(targetPerMin) || 30), 0, new Set());
+
+  const rows = [];
+  for (const row of agg.values()) {
+    if (row.isRaw) {
+      const fam = isLiquidResource(row.itemId) ? 'pump' : 'miner';
+      const mId = getMachineIdForTier(fam, tier);
+      const ratePerMin = getMinerRate(mId, 1.0) * 60;
+      row.machineId = mId;
+      row.machineCount = ratePerMin > 0 ? row.perMin / ratePerMin : 0;
+    } else {
+      const rec = findPrimaryRecipeFor(row.itemId);
+      if (rec) {
+        const mId = getMachineIdForTier(rec.machine, tier);
+        const rates = getCrafterRates(mId, rec.id, 1.0);
+        const outObj = rates?.outputs?.find(o => o.id === row.itemId);
+        const outPerMin = outObj ? outObj.perSec * 60 : 0;
+        row.machineId = mId;
+        row.machineCount = outPerMin > 0 ? row.perMin / outPerMin : 0;
+      }
+    }
+    rows.push(row);
+  }
+  rows.sort((a, b) => a.depth - b.depth || b.perMin - a.perMin);
+  return rows;
+}
 
 const BASE_RAW_IDS = new Set(['fe', 'cu', 'c', 'si']);
 
@@ -227,6 +298,32 @@ export function renderCodex() {
       const backBtn = e.target.closest('[data-codex-back]');
       if (backBtn) {
         codexBack();
+        return;
+      }
+      const calcRateBtn = e.target.closest('[data-calc-rate]');
+      if (calcRateBtn) {
+        CodexState.calcTarget = Math.max(1, Number(calcRateBtn.dataset.calcRate) || 30);
+        renderCodex();
+        return;
+      }
+      const calcTierBtn = e.target.closest('[data-calc-tier]');
+      if (calcTierBtn) {
+        CodexState.calcTier = Math.max(1, Math.min(3, Number(calcTierBtn.dataset.calcTier) || 1));
+        renderCodex();
+        return;
+      }
+      const tabBtn = e.target.closest('[data-codex-tab]');
+      if (tabBtn) {
+        CodexState.detailTab = tabBtn.dataset.codexTab;
+        renderCodex();
+      }
+    });
+
+    root.addEventListener('change', e => {
+      const inp = e.target.closest('#codex-calc-input');
+      if (inp) {
+        CodexState.calcTarget = Math.max(1, Math.min(9999, Math.round(Number(inp.value) || 30)));
+        renderCodex();
       }
     });
   }
@@ -271,20 +368,13 @@ function renderCodexContent(unlockedIds, unlockedRecipes, filteredIdsArg, hubArg
     gridEl.innerHTML = filteredIds.map(id => {
       const it = ITEMS[id];
       const stock = hub?.inv?.[id] || 0;
-      const prods = getRecipesProducing(id);
-      const srcTags = [];
-      if (it.raw) srcTags.push('Gisement');
-      if (prods.some(r => r.machine === 'furnace')) srcTags.push('Fonderie');
-      if (prods.some(r => r.machine === 'assembler')) srcTags.push('Assembleur');
-      if (prods.some(r => r.machine === 'chemplant')) srcTags.push('Usine Chimique');
       const selected = id === CodexState.selectedItemId;
       return `<button type="button" class="codex-card ${selected ? 'selected' : ''}" data-codex-item="${id}" data-item-tip="${id}">
-        <div class="codex-card-top">
-          ${renderItemBadge(id, { size: 16 })}
-          <span class="codex-card-stock">Hub : ${stock}</span>
-        </div>
-        <div class="codex-card-name">${escapeHtml(it.name)}</div>
-        <div class="codex-card-src">${srcTags.join(' · ') || 'Ressource'}</div>
+        <span class="codex-card-left">
+          ${renderItemIcon(id, 18)}
+          <span class="codex-card-name">${escapeHtml(it.name)}</span>
+        </span>
+        <span class="codex-card-stock">${stock > 0 ? stock : '—'}</span>
       </button>`;
     }).join('');
   }
@@ -307,12 +397,15 @@ function renderCodexContent(unlockedIds, unlockedRecipes, filteredIdsArg, hubArg
     .filter(b => b.unlocked && (isLiq ? isPumpType(b.id) : isMinerType(b.id)))
     .sort((a, b) => (a.tier || 0) - (b.tier || 0));
 
+  const hasCalc = !it.raw && prodRecs.length > 0;
+  if (!hasCalc && CodexState.detailTab === 'calc') CodexState.detailTab = 'info';
+
   let html = `
     <div class="codex-detail-head">
-      <div style="display:flex;align-items:center;gap:10px;" data-item-tip="${selId}">
-        ${renderItemIcon(selId, 30, 'codex-big-ico')}
+      <div style="display:flex;align-items:center;gap:12px;" data-item-tip="${selId}">
+        ${renderItemIcon(selId, 34, 'codex-big-ico')}
         <div>
-          <h3 style="margin:0;font-size:17px;color:var(--text-0);">${escapeHtml(it.name)}</h3>
+          <h3 style="margin:0;font-size:18px;color:var(--text-0);">${escapeHtml(it.name)}</h3>
           <div style="font-size:12.5px;color:var(--text-1);margin-top:3px;">
             ${it.raw ? (isLiq ? 'Ressource liquide (pompage)' : 'Ressource brute (gisement)') : 'Composant fabriqué'} · Stock Hub : <b style="color:var(--ok)">${stock}</b>
           </div>
@@ -320,11 +413,60 @@ function renderCodexContent(unlockedIds, unlockedRecipes, filteredIdsArg, hubArg
       </div>
       ${CodexState.history.length ? `<button type="button" class="btn" data-codex-back="true">← Retour</button>` : ''}
     </div>
+    ${hasCalc ? `<div class="codex-subtabs">
+      <button type="button" class="codex-subtab ${CodexState.detailTab === 'info' ? 'active' : ''}" data-codex-tab="info">Recette & Usages</button>
+      <button type="button" class="codex-subtab ${CodexState.detailTab === 'calc' ? 'active' : ''}" data-codex-tab="calc">Calculateur de chaîne</button>
+    </div>` : ''}
   `;
+
+  if (CodexState.detailTab === 'calc' && hasCalc) {
+    const chainRows = computeProductionChain(selId, CodexState.calcTarget, CodexState.calcTier);
+    const activePlanet = State.planets.get(State.activePlanetId);
+    const theo = computeTheoreticalRates(activePlanet ? [activePlanet] : [], false);
+    const ratePresets = [15, 30, 60, 120];
+    const tableRows = chainRows.map(r => {
+      const mName = r.machineId && BUILDINGS[r.machineId] ? BUILDINGS[r.machineId].name : '—';
+      const haveMin = theo.prod.get(r.itemId) || 0;
+      const needMin = Math.round(r.perMin * 10) / 10;
+      const ok = haveMin >= needMin - 0.5;
+      const deltaTxt = ok
+        ? `<span style="color:var(--ok);font-weight:700;">${haveMin}/m ✓</span>`
+        : `<span style="color:${haveMin > 0 ? 'var(--warn)' : 'var(--crit)'};font-weight:700;">${haveMin}/m (-${Math.ceil(needMin - haveMin)})</span>`;
+      const indent = Math.min(3, r.depth) * 14;
+      return `<tr>
+        <td style="padding-left:${8 + indent}px;">
+          <button type="button" class="codex-pill clickable" style="padding:3px 7px;" data-codex-item="${r.itemId}" data-item-tip="${r.itemId}">
+            ${renderItemIcon(r.itemId, 15)} <span>${escapeHtml(ITEMS[r.itemId].name)}</span>
+          </button>
+        </td>
+        <td style="font-family:var(--font-mono);font-weight:700;color:var(--text-0);">${formatNum(needMin)} /min</td>
+        <td style="font-family:var(--font-mono);color:var(--accent);">${r.machineCount.toFixed(1)}× ${escapeHtml(mName)}</td>
+        <td style="font-family:var(--font-mono);">${deltaTxt}</td>
+      </tr>`;
+    }).join('');
+
+    html += `<div class="codex-rec-card">
+      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-bottom:8px;border-bottom:1px solid var(--border);">
+        <span style="font-size:12px;color:var(--text-1);">Objectif :</span>
+        <input id="codex-calc-input" type="number" min="1" max="9999" value="${CodexState.calcTarget}" style="width:66px;padding:4px 7px;background:var(--bg-0);border:1px solid var(--border);border-radius:3px;color:var(--text-0);font-family:var(--font-mono);font-size:12px;">
+        <span style="font-size:11.5px;color:var(--text-2);">/min</span>
+        ${ratePresets.map(v => `<button type="button" class="btn ${CodexState.calcTarget === v ? 'active' : ''}" style="padding:3px 8px;font-size:11px;" data-calc-rate="${v}">${v}</button>`).join('')}
+        <span style="margin-left:auto;display:flex;gap:4px;">
+          ${[1, 2, 3].map(t => `<button type="button" class="btn ${CodexState.calcTier === t ? 'active' : ''}" style="padding:3px 8px;font-size:11px;" data-calc-tier="${t}">MK${t}</button>`).join('')}
+        </span>
+      </div>
+      <table class="codex-calc-table">
+        <thead><tr><th>Ressource</th><th>Besoin</th><th>Machines</th><th>Base actuelle</th></tr></thead>
+        <tbody>${tableRows}</tbody>
+      </table>
+    </div>`;
+    detailEl.innerHTML = html;
+    return;
+  }
 
   // Section 1: How to obtain / craft
   html += `<div class="codex-section">
-    <div class="section-lbl">Comment obtenir / fabriquer (${it.sym})</div>`;
+    <div class="section-lbl">Fabrication / Extraction</div>`;
   if (it.raw) {
     const minerRows = unlockedMiners.map(m =>
       `<div class="codex-speed-row">
@@ -338,8 +480,8 @@ function renderCodexContent(unlockedIds, unlockedRecipes, filteredIdsArg, hubArg
         <span class="codex-machine-tag raw">${isLiq ? 'Pompe / Clic manuel' : 'Foreuse / Clic manuel'}</span>
       </div>
       <div style="font-size:12.5px;color:var(--text-1);">${isLiq
-        ? `Placez une <b>Pompe</b> (cat. 2) sur un bassin de <b>${escapeHtml(it.name)}</b> (ou cliquez directement sur la nappe pour récolter à la main).`
-        : `Placez une <b>Foreuse</b> sur un gisement de <b>${escapeHtml(it.name)}</b> (ou cliquez directement sur le gisement pour récolter à la main).`}</div>
+        ? `Placez une <b>Pompe</b> (cat. 2) sur un bassin de <b>${escapeHtml(it.name)}</b> (ou cliquez directement dessus).`
+        : `Placez une <b>Foreuse</b> sur un gisement de <b>${escapeHtml(it.name)}</b> (ou cliquez directement dessus).`}</div>
       <div class="codex-speeds">${minerRows}</div>
     </div>`;
   }
@@ -350,9 +492,9 @@ function renderCodexContent(unlockedIds, unlockedRecipes, filteredIdsArg, hubArg
   }
   html += `</div>`;
 
-  // Special fuel note for Coal & Coke
-  if ((selId === 'c' || selId === 'coke') && BUILDINGS.coalgen?.unlocked) {
-    const burn = selId === 'coke' ? 16.5 : 6.5;
+  // Special fuel note for Coal, Coke & Biofuel
+  if ((selId === 'c' || selId === 'coke' || selId === 'biofuel') && BUILDINGS.coalgen?.unlocked) {
+    const burn = selId === 'coke' ? 16.5 : selId === 'biofuel' ? 12.0 : 6.5;
     html += `<div class="codex-section">
       <div class="section-lbl">Utilisation énergétique</div>
       <div class="codex-rec-card">
@@ -367,25 +509,36 @@ function renderCodexContent(unlockedIds, unlockedRecipes, filteredIdsArg, hubArg
     </div>`;
   }
 
-  // Section 2: Used in recipes
+  // Section 2: Compact 1-line list of recipes using this item
   html += `<div class="codex-section">
-    <div class="section-lbl">Utilisé pour fabriquer (${usedInRecs.length} recette${usedInRecs.length > 1 ? 's' : ''} débloquée${usedInRecs.length > 1 ? 's' : ''})</div>`;
+    <div class="section-lbl">Sert à fabriquer (${usedInRecs.length})</div>`;
   if (usedInRecs.length) {
-    html += usedInRecs.map(r => renderRecipeCard(r, selId)).join('');
+    html += `<div class="codex-use-list">${usedInRecs.map(r => {
+      const outId = Object.keys(r.out)[0];
+      const outIt = ITEMS[outId] || { name: r.name, sym: outId };
+      const inStr = Object.entries(r.in).map(([k, q]) => `${q} ${ITEMS[k]?.sym || k}`).join(' + ');
+      const outStr = Object.entries(r.out).map(([k, q]) => `${q} ${ITEMS[k]?.sym || k}`).join(' + ');
+      const mLabel = r.machine === 'furnace' ? 'Fonderie' : r.machine === 'chemplant' ? 'Chimique' : 'Assembleur';
+      return `<button type="button" class="codex-use-row" data-codex-item="${outId}" data-item-tip="${outId}">
+        <span style="display:flex;align-items:center;gap:8px;">
+          ${renderItemIcon(outId, 18)}
+          <b>${escapeHtml(outIt.name)}</b>
+        </span>
+        <span class="codex-use-formula">${escapeHtml(inStr)} → ${escapeHtml(outStr)}</span>
+        <span class="codex-machine-tag ${r.machine}">${mLabel}</span>
+      </button>`;
+    }).join('')}</div>`;
   } else {
-    html += `<div class="codex-empty">Aucune recette débloquée n'utilise encore ${escapeHtml(it.name)} comme ingrédient.</div>`;
+    html += `<div class="codex-empty">Aucune recette débloquée n'utilise encore ${escapeHtml(it.name)}.</div>`;
   }
   html += `</div>`;
 
-  // Section 3: Used to construct unlocked buildings
+  // Section 3: Compact wrap chips of buildings using this item
   if (usedInBlds.length) {
     html += `<div class="codex-section">
-      <div class="section-lbl">Utilisé pour construire (${usedInBlds.length} bâtiment${usedInBlds.length > 1 ? 's' : ''})</div>
+      <div class="section-lbl">Utilisé pour construire (${usedInBlds.length})</div>
       <div class="codex-bld-grid">
-        ${usedInBlds.map(b => `<div class="detail-row">
-          <span>${escapeHtml(b.name)}</span>
-          <b style="color:var(--text-0)">${b.cost[selId]} ${escapeHtml(it.sym)}</b>
-        </div>`).join('')}
+        ${usedInBlds.map(b => `<span class="codex-bld-chip">${escapeHtml(b.name)} <b>${b.cost[selId]}</b></span>`).join('')}
       </div>
     </div>`;
   }

@@ -1,22 +1,22 @@
-import { ITEMS } from '../data/items.js?v=85';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=85';
-import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=85';
-import { TECH_TREE } from '../data/techTree.js?v=85';
-import { State } from '../core/state.js?v=85';
+import { ITEMS } from '../data/items.js?v=96';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=96';
+import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=96';
+import { TECH_TREE } from '../data/techTree.js?v=96';
+import { State } from '../core/state.js?v=96';
 import {
   getUniverse, getGalaxy, getSystem, getBody,
   getAllGalaxies, getGalaxySystems, getSystemBodies
-} from '../core/universeGen.js?v=85';
-import { SaveSys } from '../core/saveSystem.js?v=85';
+} from '../core/universeGen.js?v=96';
+import { SaveSys } from '../core/saveSystem.js?v=96';
 import {
   switchPlanet, colonizePlanet, deployGasCollector, launchDysonNode, discoverNewGalaxy,
   isGalaxyUnlocked, isSystemUnlocked, isBodyUnlocked, canBuildDysonOn, getSystemDysonMW,
   getGlobalHubCount, canAffordGlobal, formatDayLength, getMilestoneScopeLabel,
   hasSpaceMapUnlocked, hasGalaxyMapUnlocked, hasUniverseMapUnlocked
-} from '../core/planets.js?v=85';
-import { getSpaceRouteSummaries } from '../sim/spaceLogistics.js?v=85';
-import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=85';
-import { Cam } from '../render/camera.js?v=85';
+} from '../core/planets.js?v=96';
+import { getSpaceRouteSummaries } from '../sim/spaceLogistics.js?v=96';
+import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=96';
+import { Cam } from '../render/camera.js?v=96';
 
 const SpaceMapState = {
   mode: 'system', // 'system' | 'galaxy' | 'universe'
@@ -25,10 +25,36 @@ const SpaceMapState = {
   selectedKind: 'planet', // 'planet' | 'gas_giant' | 'star' | 'system' | 'galaxy'
   selectedId: 'terra',
   hitTargets: [],
+  uniCam: { x: 0, y: 0, zoom: 1.0, dragging: false, moved: false, lastX: 0, lastY: 0 },
   onRefreshAll: null,
   onToast: null,
   onClose: null
 };
+
+function fitUniverseCamera() {
+  const gals = getAllGalaxies();
+  const cv = document.getElementById('space-canvas');
+  const W = cv?.width || 820;
+  const H = cv?.height || 540;
+  if (!gals.length) {
+    SpaceMapState.uniCam.x = 0;
+    SpaceMapState.uniCam.y = 0;
+    SpaceMapState.uniCam.zoom = 1.0;
+    return;
+  }
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const g of gals) {
+    if (g.ux < minX) minX = g.ux;
+    if (g.ux > maxX) maxX = g.ux;
+    if (g.uy < minY) minY = g.uy;
+    if (g.uy > maxY) maxY = g.uy;
+  }
+  SpaceMapState.uniCam.x = (minX + maxX) / 2;
+  SpaceMapState.uniCam.y = (minY + maxY) / 2;
+  const spanX = Math.max(360, (maxX - minX) + 220);
+  const spanY = Math.max(300, (maxY - minY) + 220);
+  SpaceMapState.uniCam.zoom = Math.max(0.22, Math.min(1.15, Math.min(W / spanX, H / spanY)));
+}
 
 const STARS_BG = Array.from({ length: 110 }, (_, i) => ({
   x: ((i * 73 + 17) % 1000) / 1000,
@@ -87,6 +113,7 @@ export function setSpaceMapMode(mode, targetId = null) {
   } else {
     SpaceMapState.selectedKind = 'galaxy';
     SpaceMapState.selectedId = targetId || SpaceMapState.viewGalaxyId;
+    fitUniverseCamera();
     if (SpaceMapState.onViewChanged) SpaceMapState.onViewChanged('universe');
   }
   renderSpaceMapUI();
@@ -461,25 +488,28 @@ function drawCargoVessel(c, sx, sy, tx, ty, u, color, loaded = true) {
 function drawUniverseView(c, W, H, t) {
   const uni = getUniverse();
   const galaxies = getAllGalaxies();
+  const uc = SpaceMapState.uniCam;
+  const z = uc.zoom || 1.0;
+  const toScreen = (wx, wy) => ({
+    x: (wx - uc.x) * z + W / 2,
+    y: (wy - uc.y) * z + H / 2
+  });
 
-  c.fillStyle = '#edf1f7';
-  c.font = 'bold 15px sans-serif';
-  c.textAlign = 'left';
-  c.fillText(`Univers Procédural (Graine #${uni.seed}) — ${galaxies.length} Galaxies`, 16, 26);
-
-  // Intergalactic warp lanes
+  // Intergalactic warp lanes (clean MST, zero spaghetti)
   for (const [aId, bId] of uni.intergalacticLanes) {
     const a = getGalaxy(aId);
     const b = getGalaxy(bId);
     if (!a || !b) continue;
+    const pa = toScreen(a.ux, a.uy);
+    const pb = toScreen(b.ux, b.uy);
     const unlocked = isGalaxyUnlocked(aId) && isGalaxyUnlocked(bId);
     c.save();
-    c.strokeStyle = unlocked ? 'rgba(180, 140, 245, 0.45)' : 'rgba(110, 120, 140, 0.2)';
-    c.lineWidth = unlocked ? 2 : 1.2;
-    c.setLineDash([7, 5]);
+    c.strokeStyle = unlocked ? 'rgba(180, 140, 245, 0.36)' : 'rgba(110, 120, 140, 0.18)';
+    c.lineWidth = Math.max(1, (unlocked ? 1.8 : 1.1) * Math.min(1.2, z));
+    c.setLineDash([6 * Math.max(0.6, z), 5 * Math.max(0.6, z)]);
     c.beginPath();
-    c.moveTo(a.ux * W, a.uy * H);
-    c.lineTo(b.ux * W, b.uy * H);
+    c.moveTo(pa.x, pa.y);
+    c.lineTo(pb.x, pb.y);
     c.stroke();
     c.restore();
   }
@@ -490,30 +520,36 @@ function drawUniverseView(c, W, H, t) {
     const a = getGalaxy(f.fromGalaxyId);
     const b = getGalaxy(f.toGalaxyId);
     if (!a || !b) continue;
+    const pa = toScreen(a.ux, a.uy);
+    const pb = toScreen(b.ux, b.uy);
     const isOut = f.phase === 'outbound';
     const isLoaded = (f.kind === 'planet_send' && isOut) || ((f.kind === 'planet_fetch' || f.kind === 'gas_fetch') && !isOut);
     const goesAtoB = f.kind === 'planet_send' ? isOut : !isOut;
     const u = Math.max(0, Math.min(1, f.progress || 0));
-    const sx = (goesAtoB ? a.ux : b.ux) * W;
-    const sy = (goesAtoB ? a.uy : b.uy) * H;
-    const tx = (goesAtoB ? b.ux : a.ux) * W;
-    const ty = (goesAtoB ? b.uy : a.uy) * H;
+    const sx = goesAtoB ? pa.x : pb.x;
+    const sy = goesAtoB ? pa.y : pb.y;
+    const tx = goesAtoB ? pb.x : pa.x;
+    const ty = goesAtoB ? pb.y : pa.y;
     drawCargoVessel(c, sx, sy, tx, ty, u, ITEMS[f.item]?.hi || '#7cd2f5', isLoaded);
   }
 
+  const gScale = Math.max(0.45, Math.min(1.35, z));
   for (const gal of galaxies) {
-    const gx = gal.ux * W;
-    const gy = gal.uy * H;
+    const p = toScreen(gal.ux, gal.uy);
+    const gx = p.x;
+    const gy = p.y;
+    if (gx < -90 || gx > W + 90 || gy < -90 || gy > H + 90) continue;
     const unlocked = isGalaxyUnlocked(gal.id);
     const selected = SpaceMapState.selectedId === gal.id;
     const isCurrent = State.activeGalaxyId === gal.id;
 
     // Soft galaxy glow
-    const grad = c.createRadialGradient(gx, gy, 4, gx, gy, 58);
+    const glowR = 52 * gScale;
+    const grad = c.createRadialGradient(gx, gy, 3 * gScale, gx, gy, glowR);
     grad.addColorStop(0, unlocked ? gal.color.core : 'rgba(90, 96, 110, 0.22)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = grad;
-    c.beginPath(); c.arc(gx, gy, 58, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(gx, gy, glowR, 0, Math.PI * 2); c.fill();
 
     // Animated procedural spiral arms
     c.save();
@@ -522,12 +558,12 @@ function drawUniverseView(c, W, H, t) {
     for (let arm = 0; arm < gal.armCount; arm++) {
       const baseA = (arm / gal.armCount) * Math.PI * 2;
       c.strokeStyle = unlocked ? gal.color.arm : '#4e5463';
-      c.lineWidth = 2;
+      c.lineWidth = Math.max(1.2, 1.9 * gScale);
       c.beginPath();
       for (let s = 0; s <= 18; s++) {
         const f = s / 18;
         const a = baseA + f * gal.spiralTwist * 0.8;
-        const r = 5 + f * 36;
+        const r = (4 + f * 32) * gScale;
         const px = Math.cos(a) * r;
         const py = Math.sin(a) * r * 0.65;
         if (s === 0) c.moveTo(px, py); else c.lineTo(px, py);
@@ -535,25 +571,40 @@ function drawUniverseView(c, W, H, t) {
       c.stroke();
     }
     c.fillStyle = unlocked ? '#ffffff' : '#6c7382';
-    c.beginPath(); c.arc(0, 0, 6, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(0, 0, Math.max(3, 5.5 * gScale), 0, Math.PI * 2); c.fill();
     c.restore();
 
+    const ringR = Math.max(18, 40 * gScale);
     if (selected || isCurrent) {
       c.strokeStyle = selected ? '#ffffff' : '#6be09a';
       c.lineWidth = selected ? 2.2 : 1.5;
-      c.beginPath(); c.arc(gx, gy, 44, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.arc(gx, gy, ringR, 0, Math.PI * 2); c.stroke();
     }
 
-    c.fillStyle = unlocked ? '#edf1f7' : '#7b8394';
-    c.font = 'bold 13px sans-serif';
-    c.textAlign = 'center';
-    c.fillText(gal.name, gx, gy + 58);
-    c.fillStyle = unlocked ? '#8da0ba' : '#656c7d';
-    c.font = '11px monospace';
-    c.fillText(unlocked ? `${gal.systemIds.length} systèmes` : `Requis : ${gal.reqTech.toUpperCase()}`, gx, gy + 74);
+    if (z >= 0.42 || selected || isCurrent) {
+      const lblSz = Math.max(10, Math.min(13, Math.round(12.5 * Math.sqrt(gScale))));
+      c.fillStyle = unlocked ? '#edf1f7' : '#7b8394';
+      c.font = `bold ${lblSz}px sans-serif`;
+      c.textAlign = 'center';
+      c.fillText(gal.name, gx, gy + ringR + lblSz + 2);
+      if (z >= 0.58 || selected) {
+        c.fillStyle = unlocked ? '#8da0ba' : '#656c7d';
+        c.font = `${Math.max(9.5, lblSz - 2)}px monospace`;
+        c.fillText(unlocked ? `${gal.systemIds.length} systèmes` : `Requis : ${gal.reqTech.toUpperCase()}`, gx, gy + ringR + lblSz * 2 + 4);
+      }
+    }
 
-    SpaceMapState.hitTargets.push({ kind: 'galaxy', id: gal.id, x: gx, y: gy, r: 44 });
+    SpaceMapState.hitTargets.push({ kind: 'galaxy', id: gal.id, x: gx, y: gy, r: Math.max(20, ringR) });
   }
+
+  // Header & zoom controls hint (drawn on top of galaxies)
+  c.fillStyle = '#edf1f7';
+  c.font = 'bold 15px sans-serif';
+  c.textAlign = 'left';
+  c.fillText(`Univers Procédural (Graine #${uni.seed}) — ${galaxies.length} Galaxies`, 16, 26);
+  c.fillStyle = '#8da0ba';
+  c.font = '11px monospace';
+  c.fillText(`Zoom ${Math.round(z * 100)}%  ·  Molette : zoomer/dézoomer  ·  Glisser : déplacer`, 16, 44);
 }
 
 function drawGalaxyView(c, W, H, t) {
@@ -829,7 +880,53 @@ export function initSpaceMap({ onRefreshAll, onToast, onClose, onViewChanged }) 
 
   const cv = document.getElementById('space-canvas');
   if (cv) {
+    cv.addEventListener('wheel', e => {
+      if (SpaceMapState.mode !== 'universe') return;
+      e.preventDefault();
+      const uc = SpaceMapState.uniCam;
+      const rect = cv.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const wxBefore = (mx - cv.width / 2) / uc.zoom + uc.x;
+      const wyBefore = (my - cv.height / 2) / uc.zoom + uc.y;
+      const factor = e.deltaY < 0 ? 1.16 : 1 / 1.16;
+      uc.zoom = Math.max(0.20, Math.min(2.2, uc.zoom * factor));
+      uc.x = wxBefore - (mx - cv.width / 2) / uc.zoom;
+      uc.y = wyBefore - (my - cv.height / 2) / uc.zoom;
+      drawSpaceCanvas();
+    }, { passive: false });
+
+    cv.addEventListener('mousedown', e => {
+      if (SpaceMapState.mode !== 'universe') return;
+      const uc = SpaceMapState.uniCam;
+      uc.dragging = true;
+      uc.moved = false;
+      uc.lastX = e.clientX;
+      uc.lastY = e.clientY;
+    });
+
+    window.addEventListener('mousemove', e => {
+      const uc = SpaceMapState.uniCam;
+      if (!uc.dragging || SpaceMapState.mode !== 'universe') return;
+      const dx = e.clientX - uc.lastX;
+      const dy = e.clientY - uc.lastY;
+      if (Math.hypot(dx, dy) > 3) uc.moved = true;
+      uc.x -= dx / uc.zoom;
+      uc.y -= dy / uc.zoom;
+      uc.lastX = e.clientX;
+      uc.lastY = e.clientY;
+      drawSpaceCanvas();
+    });
+
+    window.addEventListener('mouseup', () => {
+      SpaceMapState.uniCam.dragging = false;
+    });
+
     cv.addEventListener('click', e => {
+      if (SpaceMapState.mode === 'universe' && SpaceMapState.uniCam.moved) {
+        SpaceMapState.uniCam.moved = false;
+        return;
+      }
       const rect = cv.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;

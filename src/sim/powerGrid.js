@@ -1,10 +1,13 @@
-import { FIXED_DT } from '../data/constants.js?v=85';
-import { BUILDINGS } from '../data/buildings.js?v=85';
-import { getSystem } from '../core/universeGen.js?v=85';
-import { getPlanetDayState } from '../core/planets.js?v=85';
-import { State } from '../core/state.js?v=85';
-import { subInv } from './inventory.js?v=85';
-import { recordCons } from './prodStats.js?v=85';
+import { FIXED_DT } from '../data/constants.js?v=96';
+import { BUILDINGS } from '../data/buildings.js?v=96';
+import { getSystem } from '../core/universeGen.js?v=96';
+import { getPlanetDayState } from '../core/planets.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { subInv } from './inventory.js?v=96';
+import { recordCons } from './prodStats.js?v=96';
+import { getEntityModuleEffects } from './modules.js?v=96';
+import { getPlanetAnomalyBonuses } from './anomalies.js?v=96';
+import { getMegaProjectBonuses } from './megaprojects.js?v=96';
 
 export function getGeothermalMult(ambientTemp = 20) {
   return +Math.max(0.15, (ambientTemp + 30) / 50).toFixed(2);
@@ -117,9 +120,11 @@ export function updatePowerGrid(dt, planetMeta = null) {
       continue;
     }
     if (n.type === 'hub') {
+      const anomBonus = getPlanetAnomalyBonuses(planetObj);
+      const mpBonus = getMegaProjectBonuses();
       n.active = true;
       n.powered = true;
-      totalGen += def.genMW;
+      totalGen += def.genMW + anomBonus.bonusMW + mpBonus.bonusMW;
       activeNodes.add(n.id);
       q.push(n.id);
     } else if (n.type === 'dyson_receiver') {
@@ -137,7 +142,8 @@ export function updatePowerGrid(dt, planetMeta = null) {
         n.powered = false;
       }
     } else if (n.type === 'solar') {
-      const mw = def.genMW * State.powerGenMult * (State.solarBonusMult || 1) * planetSolarMult * solarFactor;
+      const mpSW = getMegaProjectBonuses().solarWindMult || 1;
+      const mw = def.genMW * State.powerGenMult * (State.solarBonusMult || 1) * mpSW * planetSolarMult * solarFactor;
       if (mw > 0.01) {
         n.active = true;
         n.powered = true;
@@ -149,7 +155,8 @@ export function updatePowerGrid(dt, planetMeta = null) {
         n.powered = false;
       }
     } else if (n.type === 'wind') {
-      const mw = def.genMW * State.powerGenMult * windNow;
+      const mpSW = getMegaProjectBonuses().solarWindMult || 1;
+      const mw = def.genMW * State.powerGenMult * mpSW * windNow;
       n.active = mw > 0.01;
       n.powered = n.active;
       totalGen += mw;
@@ -174,9 +181,17 @@ export function updatePowerGrid(dt, planetMeta = null) {
       activeNodes.add(n.id);
       q.push(n.id);
     } else if (n.type === 'nuclear') {
-      if (n.fuel > 0 || (n.inv.isotope || 0) > 0 || (n.inv.u || 0) > 0) {
+      if (n.fuel > 0 || (n.inv.antimatter || 0) > 0 || (n.inv.fusion_core || 0) > 0 || (n.inv.isotope || 0) > 0 || (n.inv.u || 0) > 0) {
         if (n.fuel <= 0) {
-          if ((n.inv.isotope || 0) > 0) {
+          if ((n.inv.antimatter || 0) > 0) {
+            subInv(n.inv, 'antimatter', 1);
+            if (planetObj?.prodStats) recordCons(planetObj.prodStats, 'antimatter', 1, simSec);
+            n.fuel = 180.0;
+          } else if ((n.inv.fusion_core || 0) > 0) {
+            subInv(n.inv, 'fusion_core', 1);
+            if (planetObj?.prodStats) recordCons(planetObj.prodStats, 'fusion_core', 1, simSec);
+            n.fuel = 120.0;
+          } else if ((n.inv.isotope || 0) > 0) {
             subInv(n.inv, 'isotope', 1);
             if (planetObj?.prodStats) recordCons(planetObj.prodStats, 'isotope', 1, simSec);
             n.fuel = 45.0;
@@ -197,12 +212,16 @@ export function updatePowerGrid(dt, planetMeta = null) {
         n.powered = false;
       }
     } else if (n.type === 'coalgen') {
-      if (n.fuel > 0 || (n.inv.coke || 0) > 0 || (n.inv.c || 0) > 0) {
+      if (n.fuel > 0 || (n.inv.coke || 0) > 0 || (n.inv.biofuel || 0) > 0 || (n.inv.c || 0) > 0) {
         if (n.fuel <= 0) {
           if ((n.inv.coke || 0) > 0) {
             subInv(n.inv, 'coke', 1);
             if (planetObj?.prodStats) recordCons(planetObj.prodStats, 'coke', 1, simSec);
             n.fuel = 16.5;
+          } else if ((n.inv.biofuel || 0) > 0) {
+            subInv(n.inv, 'biofuel', 1);
+            if (planetObj?.prodStats) recordCons(planetObj.prodStats, 'biofuel', 1, simSec);
+            n.fuel = 12.0;
           } else {
             subInv(n.inv, 'c', 1);
             if (planetObj?.prodStats) recordCons(planetObj.prodStats, 'c', 1, simSec);
@@ -273,7 +292,10 @@ export function updatePowerGrid(dt, planetMeta = null) {
       }
     }
     e.powered = ok;
-    if (ok && !e.paused) demandMW += def.powerMW * (e.active ? 1.0 : 0.05);
+    if (ok && !e.paused) {
+      const mFx = getEntityModuleEffects(e);
+      demandMW += def.powerMW * mFx.powerMult * (State.diffPowerMult || 1) * (e.active ? 1.0 : 0.05);
+    }
   }
 
   // Mark point-to-point sorters whose start, end, or midpoint is within an active power node's supply radius

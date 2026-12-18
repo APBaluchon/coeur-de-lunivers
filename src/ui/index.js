@@ -1,36 +1,39 @@
-import { State } from '../core/state.js?v=85';
-import { SaveSys } from '../core/saveSystem.js?v=85';
-import { hasSpaceMapUnlocked, switchPlanet } from '../core/planets.js?v=85';
-import { Cam } from '../render/camera.js?v=85';
+import { State } from '../core/state.js?v=96';
+import { SaveSys } from '../core/saveSystem.js?v=96';
+import { hasSpaceMapUnlocked, switchPlanet } from '../core/planets.js?v=96';
+import { Cam } from '../render/camera.js?v=96';
 import {
   toast, closeModals, syncButtons, getCatItems,
   renderDock, setCat, setTool, closeTierPopover, selectDockIndex,
   techStatus, initChipPopovers, updateHUD as updateHudView
-} from './hud.js?v=85';
+} from './hud.js?v=96';
 import {
   closeInspector, renderInspector, renderInvRows,
   setFilter, revSorter, setRecipe, rotEnt, decEnt, initInspector
-} from './inspector.js?v=85';
+} from './inspector.js?v=96';
 import {
   switchTechTab, applyTechTransform, renderTechTree, selectTech,
   renderTechDetail, pinTech, unpinTech, validateTech, renderUpgrades, buyUpgrade,
   renderPeriodicTable, showPtSummary, initProgressionModal
-} from './progressionModal.js?v=85';
-import { initSaveModal } from './saveModal.js?v=85';
-import { renderCodex, selectCodexItem } from './codex.js?v=85';
+} from './progressionModal.js?v=96';
+import { initSaveModal, syncSaveModalMeta } from './saveModal.js?v=96';
+import { renderCodex, selectCodexItem } from './codex.js?v=96';
 import {
   initTutorials, triggerTutorial, renderTutorialsView,
   selectTutorialInArchive, resetTutorialRuntime, resetAllTutorials
-} from './tutorials.js?v=85';
-import { initDraggableWindows } from './draggable.js?v=85';
-import { initSpaceMap, openSpaceMap, drawSpaceCanvas } from './starMap.js?v=85';
-import { initStatsModal, renderStatsModal, openStatsRoutesTab } from './statsModal.js?v=85';
-import { initStockPanel, toggleStockPanel, openStockPanel, closeStockPanel } from './stockModal.js?v=85';
-import { initSorterPicker, openSorterPicker, closeSorterPicker } from './sorterPicker.js?v=85';
-import { initZonesPanel, toggleZonesPanel, closeZonesPanel, renderZonesPanel } from './zonesModal.js?v=85';
-import { initItemTooltip } from './itemTooltip.js?v=85';
-import { SFX } from '../audio/sfx.js?v=85';
-import { Music } from '../audio/music.js?v=85';
+} from './tutorials.js?v=96';
+import { initDraggableWindows } from './draggable.js?v=96';
+import { initSpaceMap, openSpaceMap, drawSpaceCanvas } from './starMap.js?v=96';
+import { initStatsModal, renderStatsModal, openStatsRoutesTab } from './statsModal.js?v=96';
+import { initStockPanel, toggleStockPanel, openStockPanel, closeStockPanel } from './stockModal.js?v=96';
+import { initSorterPicker, openSorterPicker, closeSorterPicker } from './sorterPicker.js?v=96';
+import { initZonesPanel, toggleZonesPanel, closeZonesPanel, renderZonesPanel } from './zonesModal.js?v=96';
+import { openBlueprintsModal } from './blueprintsModal.js?v=96';
+import { initQuickSearchModal, openQuickSearchModal } from './quickSearchModal.js?v=96';
+import { openContractsModal, renderContractsModal } from './contractsModal.js?v=96';
+import { initItemTooltip } from './itemTooltip.js?v=96';
+import { SFX } from '../audio/sfx.js?v=96';
+import { Music } from '../audio/music.js?v=96';
 
 export const UI = {
   init({ freshGame = false } = {}) {
@@ -56,9 +59,43 @@ export const UI = {
       syncButtons();
       toast(m ? 'Effets sonores coupés.' : 'Effets sonores activés.');
     };
-    document.getElementById('btn-codex').onclick = () => this.openCodex();
-    document.getElementById('btn-tuto').onclick = () => this.openTutorials();
+    const closeDropdowns = () => {
+      document.querySelectorAll('.hud-dropdown-wrap.open').forEach(w => w.classList.remove('open'));
+    };
+    const wireDropdown = (btnId, wrapId) => {
+      const btn = document.getElementById(btnId);
+      const wrap = document.getElementById(wrapId);
+      if (!btn || !wrap) return;
+      btn.onclick = ev => {
+        ev.stopPropagation();
+        const wasOpen = wrap.classList.contains('open');
+        closeDropdowns();
+        if (!wasOpen) wrap.classList.add('open');
+      };
+    };
+    wireDropdown('btn-layers', 'wrap-layers');
+    wireDropdown('btn-sysmenu', 'wrap-sysmenu');
+    document.addEventListener('click', ev => {
+      if (!ev.target.closest('.hud-dropdown-wrap')) closeDropdowns();
+    });
+    window.addEventListener('open-blueprints-modal', () => this.openBlueprints());
+
+    document.getElementById('btn-codex').onclick = () => { closeDropdowns(); this.openCodex(); };
+    document.getElementById('btn-tuto').onclick = () => { closeDropdowns(); this.openTutorials(); };
     document.getElementById('btn-craft').onclick = () => this.toggleCraft();
+    const btnContracts = document.getElementById('btn-contracts');
+    if (btnContracts) btnContracts.onclick = () => this.openContracts();
+    const btnSearch = document.getElementById('btn-search');
+    if (btnSearch) btnSearch.onclick = () => this.openQuickSearch();
+    const btnBottleneck = document.getElementById('btn-bottleneck');
+    if (btnBottleneck) {
+      btnBottleneck.onclick = () => {
+        State.bottleneckOverlay = !State.bottleneckOverlay;
+        syncButtons();
+        toast(State.bottleneckOverlay ? 'Calque Flux / Goulots activé (Vert=OK · Orange=Entrée · Rouge=Bloqué).' : 'Calque Flux désactivé.');
+      };
+    }
+    initQuickSearchModal();
     document.getElementById('btn-elec').onclick = () => {
       State.elecOverlay = !State.elecOverlay;
       if (State.elecOverlay) triggerTutorial('tut_power');
@@ -72,7 +109,11 @@ export const UI = {
     const btnZones = document.getElementById('btn-zones');
     if (btnZones) btnZones.onclick = () => toggleZonesPanel();
     document.getElementById('btn-alt').onclick = () => { State.altMode = !State.altMode; syncButtons(); };
-    document.getElementById('btn-save').onclick = () => this.toggleModal('modal-save');
+    document.getElementById('btn-save').onclick = () => {
+      closeDropdowns();
+      syncSaveModalMeta();
+      this.toggleModal('modal-save');
+    };
     document.getElementById('btn-pin-validate').onclick = () => {
       if (State.pinnedTechId) validateTech(State.pinnedTechId);
     };
@@ -354,8 +395,23 @@ export const UI = {
     }
   },
 
+  openBlueprints() {
+    openBlueprintsModal();
+  },
+
+  openQuickSearch() {
+    openQuickSearchModal();
+  },
+
+  openContracts() {
+    openContractsModal();
+  },
+
   updateHUD() {
     updateHudView(renderInspector);
+    if (document.getElementById('modal-contracts')?.classList.contains('open')) {
+      renderContractsModal();
+    }
   },
 
   toast,

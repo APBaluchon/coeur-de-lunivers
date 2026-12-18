@@ -1,11 +1,13 @@
-import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=85';
-import { isLiquidResource } from '../data/items.js?v=85';
+import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=96';
+import { isLiquidResource } from '../data/items.js?v=96';
 import {
   BUILDINGS, getFamily,
   isBeltType, isSorterType, isMinerType, isPumpType, isFurnaceType, isAssemblerType, isChemPlantType
-} from '../data/buildings.js?v=85';
-import { keyXY } from '../core/math.js?v=85';
-import { State } from '../core/state.js?v=85';
+} from '../data/buildings.js?v=96';
+import { keyXY } from '../core/math.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { recordHistoryOp } from './history.js?v=96';
+import { findAnomalyAt } from './anomalies.js?v=96';
 
 let onEntityRemovedHandler = null;
 
@@ -40,7 +42,8 @@ export function createEntity(type, x, y, dir = 0) {
     inv: {}, outInv: {},
     recipeId: isFurnaceType(type) ? 'r_fe' : isAssemblerType(type) ? 'r_gear' : isChemPlantType(type) ? 'r_h2cell' : null,
     recipeAuto: isFurnaceType(type),
-    progress: 0, fuel: 0, active: false, eff: 1.0,
+    progress: 0, prodProgress: 0, fuel: 0, active: false, eff: 1.0,
+    modules: [],
     filter: null, cd: 0, animT: 0, rr: 0, animFromDir: (dir + 2) % 4, animToSelf: false, animItem: null,
     items: isBeltType(type) ? [] : null,
     underBelt: null,
@@ -121,6 +124,7 @@ export function canPlace(type, tx, ty, dir = State.toolDir) {
       const x = tx + dx;
       const y = ty + dy;
       if (Math.abs(x) >= WORLD_R || Math.abs(y) >= WORLD_R) return false;
+      if (findAnomalyAt(x, y)) return false;
       if (State.ghostGrid.has(keyXY(x, y))) return false;
       const ex = getAt(x, y);
       if (ex) {
@@ -271,6 +275,17 @@ export function placeGhost(type, tx, ty, dir, bpMeta = null) {
     for (let dx = 0; dx < g.size; dx++) {
       State.ghostGrid.set(keyXY(tx + dx, ty + dy), id);
     }
+  }
+  if (!upgradeFromId) {
+    recordHistoryOp({
+      kind: 'place_ghost',
+      ghostId: id,
+      type: finalType,
+      x: tx,
+      y: ty,
+      dir: g.dir,
+      bpMeta: bpMeta || null
+    }, `Construction ${BUILDINGS[finalType]?.name || finalType}`);
   }
   return true;
 }

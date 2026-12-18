@@ -1,44 +1,91 @@
-import { AMBIENT_TEMP, DX, DY, FIXED_DT } from '../data/constants.js?v=85';
-import { isLiquidResource } from '../data/items.js?v=85';
+import { AMBIENT_TEMP, DX, DY, FIXED_DT } from '../data/constants.js?v=96';
+import { isLiquidResource } from '../data/items.js?v=96';
 import {
   BUILDINGS, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=85';
-import { RECIPES } from '../data/recipes.js?v=85';
-import { keyXY, heatIdx } from '../core/math.js?v=85';
-import { State } from '../core/state.js?v=85';
+} from '../data/buildings.js?v=96';
+import { RECIPES } from '../data/recipes.js?v=96';
+import { keyXY, heatIdx } from '../core/math.js?v=96';
+import { State } from '../core/state.js?v=96';
 import {
   getHub, createEntity, removeEntity, getAt,
   canPlace, canMoveEntityTo, moveEntity, placeGhost, cancelGhost, setOnEntityRemoved, getSplitterPorts
-} from './entities.js?v=85';
+} from './entities.js?v=96';
 import {
   countInv, addInv, subInv, getSiloCap, getMissingCost,
   planBuildPickups, findNearestStorageWith, findNearestDeposit,
   canInsert, insert, extract, listExtractableItems
-} from './inventory.js?v=85';
-import { updatePowerGrid } from './powerGrid.js?v=85';
-import { getThermalEff, applyRadiatorCooling, emitHeat, diffuseHeatGrid } from './thermal.js?v=85';
-import { spawnDrones, updateDrones, abortDrone } from './drones.js?v=85';
+} from './inventory.js?v=96';
+import { updatePowerGrid } from './powerGrid.js?v=96';
+import { getThermalEff, applyRadiatorCooling, emitHeat, diffuseHeatGrid } from './thermal.js?v=96';
+import { spawnDrones, updateDrones, abortDrone } from './drones.js?v=96';
 import {
   handMine, canHandCraft, handCraft,
   takeToHub, getBeltLaneInfo, getBeltCurveIncomingDir, canBeltFlowInto, collectBeltLineEntities,
   deconLine, cancelConnectedBeltGhosts, reverseBeltLine, upgradeBeltLine, emptyBeltLineToHub
-} from './manual.js?v=85';
+} from './manual.js?v=96';
 import {
   isSorterEndpoint, validateSorterSpan, snapSorterEndpoints, getSorterEndpointAt,
   createSorter, removeSorter, moveSorter,
   placeSorterGhost, findSorterAtWorldPos, findSorterGhostAtWorldPos,
   reverseSorter, updateSorters
-} from './sorters.js?v=85';
-import { updateSpaceLogistics } from './spaceLogistics.js?v=85';
+} from './sorters.js?v=96';
+import { updateSpaceLogistics } from './spaceLogistics.js?v=96';
+import { updateContracts } from './contracts.js?v=96';
+import { getPlanetAnomalyBonuses } from './anomalies.js?v=96';
+import { getMegaProjectBonuses } from './megaprojects.js?v=96';
 import {
   getActivePlanet, bindPlanetToState, syncStateBackToPlanet, getPlanetDayState
-} from '../core/planets.js?v=85';
-import { stepPlanetWeather } from '../core/weather.js?v=85';
-import { stepProdStats, recordProd, recordCons } from './prodStats.js?v=85';
+} from '../core/planets.js?v=96';
+import { stepPlanetWeather } from '../core/weather.js?v=96';
+import { stepProdStats, recordProd, recordCons } from './prodStats.js?v=96';
+import { getEntityModuleEffects } from './modules.js?v=96';
 
 let onWeatherChangeHandler = null;
 export function setOnWeatherChange(fn) {
   onWeatherChangeHandler = fn;
+}
+
+/**
+ * Spawns a rich concentrated meteorite deposit on an unoccupied patch near the base (radius 14..42).
+ */
+function spawnMeteoriteDeposit(planetMeta) {
+  const biome = planetMeta?.biome || 'temperate';
+  const pool = biome === 'volcanic' ? ['ti', 'si', 'fe']
+    : biome === 'cryo' ? ['u', 'si', 'fe']
+    : biome === 'threshold' ? ['ti', 'u', 'si']
+    : biome === 'arid' ? ['si', 'cu', 'fe']
+    : ['si', 'fe', 'cu'];
+  const oreType = pool[Math.floor(Math.random() * pool.length)];
+
+  for (let attempt = 0; attempt < 24; attempt++) {
+    const a = Math.random() * Math.PI * 2;
+    const d = 14 + Math.random() * 28;
+    const cx = Math.round(Math.cos(a) * d);
+    const cy = Math.round(Math.sin(a) * d);
+    // Ensure area is clear of buildings and ghosts
+    let clear = true;
+    for (let dy = -2; dy <= 2 && clear; dy++) {
+      for (let dx = -2; dx <= 2 && clear; dx++) {
+        const k = keyXY(cx + dx, cy + dy);
+        if (State.grid.has(k) || State.ghostGrid.has(k)) clear = false;
+      }
+    }
+    if (!clear) continue;
+    const rich = (planetMeta?.richness || 1) * (State.diffRichnessMult || 1);
+    const baseAmt = Math.round(3400 * rich);
+    let placed = 0;
+    for (let dy = -2; dy <= 2; dy++) {
+      for (let dx = -2; dx <= 2; dx++) {
+        if (Math.hypot(dx, dy) <= 2.15) {
+          const k = keyXY(cx + dx, cy + dy);
+          State.ores.set(k, { type: oreType, amount: baseAmt, max: baseAmt, meteorite: true });
+          placed++;
+        }
+      }
+    }
+    if (placed > 0) return { tx: cx, ty: cy, type: oreType, tiles: placed };
+  }
+  return null;
 }
 
 function updateLane(arr, x, y, dir, speed, dt) {
@@ -217,11 +264,22 @@ function updateMiner(e, def, tEff, dt, prodStats) {
     }
     if (ore) {
       e.active = true;
-      e.progress += dt * (def.mineRate || 0.75) * State.minerSpeedMult * eff;
+      const mFx = getEntityModuleEffects(e);
+      const anomB = getPlanetAnomalyBonuses();
+      const mpB = getMegaProjectBonuses();
+      e.progress += dt * (def.mineRate || 0.75) * State.minerSpeedMult * anomB.speedMult * mpB.minerMult * mFx.speedMult * eff;
       if (e.progress >= 1) {
         e.progress -= 1;
         addInv(e.outInv, ore.type, 1);
         if (prodStats) recordProd(prodStats, ore.type, 1, State.tick * FIXED_DT);
+        if (mFx.prodBonus > 0) {
+          e.prodProgress = (e.prodProgress || 0) + mFx.prodBonus;
+          if (e.prodProgress >= 1) {
+            e.prodProgress -= 1;
+            addInv(e.outInv, ore.type, 1);
+            if (prodStats) recordProd(prodStats, ore.type, 1, State.tick * FIXED_DT);
+          }
+        }
         if (Math.random() < State.depletionProb) {
           ore.amount--;
           if (ore.amount <= 0) State.ores.delete(ok);
@@ -246,9 +304,12 @@ function updateCrafter(e, def, tEff, dt, prodStats) {
   }
   if (hasIn && countInv(e.outInv) < 12) {
     const eff = State.powerSat * tEff;
+    const mFx = getEntityModuleEffects(e);
+    const anomB = getPlanetAnomalyBonuses();
+    const mpB = getMegaProjectBonuses();
     e.eff = eff;
     e.active = true;
-    e.progress += (dt / rec.time) * (def.speedMult || 1.0) * (State.crafterSpeedMult || 1) * eff;
+    e.progress += (dt / rec.time) * (def.speedMult || 1.0) * (State.crafterSpeedMult || 1) * (State.contractBonusMult || 1) * anomB.speedMult * mpB.speedMult * mFx.speedMult * eff;
     if (e.progress >= 1) {
       e.progress -= 1;
       const simSec = State.tick * FIXED_DT;
@@ -259,6 +320,17 @@ function updateCrafter(e, def, tEff, dt, prodStats) {
       for (const [k, q] of Object.entries(rec.out)) {
         addInv(e.outInv, k, q);
         if (prodStats) recordProd(prodStats, k, q, simSec);
+      }
+      const totalProdBonus = (mFx.prodBonus || 0) + (mpB.prodBonus || 0);
+      if (totalProdBonus > 0) {
+        e.prodProgress = (e.prodProgress || 0) + totalProdBonus;
+        if (e.prodProgress >= 1) {
+          e.prodProgress -= 1;
+          for (const [k, q] of Object.entries(rec.out)) {
+            addInv(e.outInv, k, q);
+            if (prodStats) recordProd(prodStats, k, q, simSec);
+          }
+        }
       }
     }
   } else {
@@ -331,8 +403,17 @@ export const Sim = {
   stepPlanet(dt, planetMeta = null) {
     if (planetMeta) {
       const changedW = stepPlanetWeather(planetMeta, dt);
-      if (changedW && planetMeta.id === State.activePlanetId && onWeatherChangeHandler) {
-        onWeatherChangeHandler(planetMeta, changedW);
+      if (changedW) {
+        if (changedW.spawnsMeteor) {
+          const met = spawnMeteoriteDeposit(planetMeta);
+          if (met) {
+            planetMeta.lastMeteor = met;
+            changedW._meteorInfo = met;
+          }
+        }
+        if (planetMeta.id === State.activePlanetId && onWeatherChangeHandler) {
+          onWeatherChangeHandler(planetMeta, changedW);
+        }
       }
       if (planetMeta.prodStats) stepProdStats(planetMeta.prodStats, State.tick * FIXED_DT);
     }
@@ -375,6 +456,9 @@ export const Sim = {
       } else if (e.type === 'radiator') {
         e.active = true;
         applyRadiatorCooling(e, def, ambTemp);
+      } else if (e.type === 'beacon') {
+        e.active = Boolean(e.powered && Array.isArray(e.modules) && e.modules.length > 0);
+        e.eff = e.active ? State.powerSat : 0;
       }
 
       emitHeat(e, def);
@@ -399,8 +483,10 @@ export const Sim = {
 
       if (active) bindPlanetToState(active);
       updateSpaceLogistics(dt);
+      if (State.tick % 20 === 0) updateContracts(dt * 20);
     } else {
       this.stepPlanet(dt, null);
+      if (State.tick % 20 === 0) updateContracts(dt * 20);
     }
   }
 };

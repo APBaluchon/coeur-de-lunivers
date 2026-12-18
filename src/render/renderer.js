@@ -1,24 +1,25 @@
-import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=85';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=85';
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=96';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=96';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isMinerType
-} from '../data/buildings.js?v=85';
-import { RECIPES } from '../data/recipes.js?v=85';
-import { BIOMES } from '../data/universe.js?v=85';
-import { keyXY, heatIdx } from '../core/math.js?v=85';
-import { State } from '../core/state.js?v=85';
-import { getPlanetDayState } from '../core/planets.js?v=85';
-import { Sim } from '../sim/simulation.js?v=85';
-import { getSplitterPorts } from '../sim/entities.js?v=85';
-import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=85';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=85';
-import { isFootprintCoveredByPower } from '../sim/diagnostics.js?v=85';
-import { previewBlueprintAt } from '../sim/blueprints.js?v=85';
-import { computeBeltPath } from '../sim/beltPath.js?v=85';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=85';
-import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=85';
-import { Atlas } from './atlas.js?v=85';
-import { canvas, ctx, Cam } from './camera.js?v=85';
+} from '../data/buildings.js?v=96';
+import { RECIPES } from '../data/recipes.js?v=96';
+import { BIOMES } from '../data/universe.js?v=96';
+import { keyXY, heatIdx } from '../core/math.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=96';
+import { Sim } from '../sim/simulation.js?v=96';
+import { getSplitterPorts } from '../sim/entities.js?v=96';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=96';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=96';
+import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=96';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=96';
+import { computeBeltPath } from '../sim/beltPath.js?v=96';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=96';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=96';
+import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=96';
+import { Atlas } from './atlas.js?v=96';
+import { canvas, ctx, Cam } from './camera.js?v=96';
 
 const BUILDING_PALETTE = {
   hub:       ['#363d4a', '#7cd2f5', '#1d222b'],
@@ -37,6 +38,7 @@ const BUILDING_PALETTE = {
   splitter:    ['#2b3340', '#151920', '#1d242e'],
   radiator:       ['#3c444f', '#181c22', '#232933'],
   dyson_receiver: ['#3d3221', '#f5c96b', '#241c13'],
+  beacon:         ['#26344a', '#7cd2f5', '#151f2e'],
   silo:           ['#3e444f', '#181b21', '#242933'],
   orbital_hub: ['#2d3448', '#8c7ae6', '#191f2e']
 };
@@ -59,6 +61,7 @@ const BUILDING_25D = {
   splitter:       { h: 0.14, wall: '#1e242e', trim: '#12161d', style: 'flat' },
   radiator:       { h: 0.22, wall: '#282e37', trim: '#171b21', style: 'vent' },
   dyson_receiver: { h: 0.42, wall: '#292115', trim: '#17120a', style: 'dyson' },
+  beacon:         { h: 0.40, wall: '#1d293d', trim: '#101824', style: 'assembler' },
   silo:           { h: 0.34, wall: '#282d36', trim: '#171a20', style: 'silo' },
   orbital_hub:    { h: 0.44, wall: '#1e2436', trim: '#111522', style: 'orbital' }
 };
@@ -522,6 +525,69 @@ export const Render = {
         ctx.fillRect(p.x, p.y, ts, ts);
       }
     }
+    // 3b4.5. Planetary Ancient Anomalies (3x3 glowing monolith ruins)
+    const anomalies = ensurePlanetAnomalies();
+    for (const a of anomalies) {
+      if (a.x + a.size < minX - 2 || a.x > maxX + 2 || a.y + a.size < minY - 2 || a.y > maxY + 2) continue;
+      const def = ANOMALY_DEFS[a.kind];
+      const ap = Cam.w2s(a.x, a.y);
+      const aw = a.size * ts;
+      const ah = a.size * ts;
+      const acx = ap.x + aw / 2;
+      const acy = ap.y + ah / 2;
+      const col = a.activated ? '#f5c96b' : (def?.color || '#c47cff');
+      const pulse = 0.72 + 0.28 * Math.sin(t * 2.8 + a.x);
+
+      ctx.save();
+      // Ancient stone plinth + glowing aura
+      const grad = ctx.createRadialGradient(acx, acy, ts * 0.15, acx, acy, ts * 1.9);
+      grad.addColorStop(0, a.activated ? 'rgba(245, 201, 107, 0.45)' : 'rgba(196, 124, 255, 0.36)');
+      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(acx, acy, ts * 1.9, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = '#1b1d28';
+      ctx.fillRect(ap.x + 2, ap.y + 2, aw - 4, ah - 4);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = State.selectedAnomalyId === a.id ? 2.6 : 1.5;
+      ctx.strokeRect(ap.x + 2, ap.y + 2, aw - 4, ah - 4);
+
+      // Rotating arcane ring
+      ctx.save();
+      ctx.translate(acx, acy);
+      ctx.rotate(t * (a.activated ? 0.9 : 0.35));
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([ts * 0.35, ts * 0.18]);
+      ctx.beginPath(); ctx.arc(0, 0, ts * 0.95, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+
+      // Central crystal obelisk
+      ctx.fillStyle = col;
+      ctx.globalAlpha = pulse;
+      ctx.beginPath();
+      ctx.moveTo(acx, acy - ts * 0.58);
+      ctx.lineTo(acx + ts * 0.42, acy);
+      ctx.lineTo(acx, acy + ts * 0.58);
+      ctx.lineTo(acx - ts * 0.42, acy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      if (ts >= 18) {
+        const lbl = a.activated ? `${def?.name || 'Anomalie'} (ACTIF)` : `Anomalie : ${def?.name || '?'}`;
+        ctx.font = '700 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+        const tw = ctx.measureText(lbl).width + 12;
+        ctx.fillStyle = 'rgba(13, 15, 22, 0.88)';
+        ctx.fillRect(acx - tw / 2, ap.y - 18, tw, 16);
+        ctx.fillStyle = col;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(lbl, acx, ap.y - 10);
+      }
+      ctx.restore();
+    }
+
     // 3b5. Sort buildings back-to-front by bottom Y edge for crisp 2.5D oblique overlap
     visibleBuildings.sort((a, b) => (a.y + a.size) - (b.y + b.size) || (a.x - b.x));
 
@@ -701,10 +767,42 @@ export const Render = {
       }
     }
 
-    // 6. Drones & Sparks (sleek quad-rotor silhouette with altitude shadow)
+    // 6. Drones & Sparks (sleek quad-rotor silhouette with glowing thruster trails & altitude shadow)
     for (const d of State.drones) {
+      // Update short visual motion trail
+      if (!d._trail) d._trail = [];
+      const lastPt = d._trail[d._trail.length - 1];
+      if (!lastPt || Math.hypot(d.x - lastPt.x, d.y - lastPt.y) > 0.14) {
+        d._trail.push({ x: d.x, y: d.y });
+        if (d._trail.length > 8) d._trail.shift();
+      } else if (d.state === 'IDLE' && d._trail.length > 1) {
+        d._trail.shift();
+      }
+
       const p = Cam.w2s(d.x, d.y);
       const r = Math.max(3.5, 4.8 * Cam.zoom);
+
+      // Glowing thruster trail for moving drones
+      if (d._trail.length >= 2 && d.state !== 'IDLE') {
+        const trailRgb = State.turboDrones ? '124, 219, 240' : (d.cargo ? '230, 179, 85' : '107, 224, 154');
+        ctx.save();
+        ctx.lineCap = 'round';
+        for (let i = 1; i < d._trail.length; i++) {
+          const a = d._trail[i - 1];
+          const b = d._trail[i];
+          const spA = Cam.w2s(a.x, a.y);
+          const spB = Cam.w2s(b.x, b.y);
+          const frac = i / d._trail.length;
+          ctx.strokeStyle = `rgba(${trailRgb}, ${(frac * 0.42).toFixed(3)})`;
+          ctx.lineWidth = Math.max(1, r * 0.52 * frac);
+          ctx.beginPath();
+          ctx.moveTo(spA.x, spA.y);
+          ctx.lineTo(spB.x, spB.y);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+
       // Offset ground shadow for floating depth
       ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
       ctx.beginPath();
@@ -743,10 +841,114 @@ export const Render = {
       ctx.arc(p.x, p.y, Math.max(1.2, r * 0.32), 0, Math.PI * 2);
       ctx.fill();
     }
+
+    // Subtle ambient craft sparks on active visible machines (visual juice)
+    if (State.simSpeed > 0 && State.particles.length < 75 && Math.random() < 0.35) {
+      let spawned = 0;
+      for (const e of State.entities.values()) {
+        if (!e.active || e.paused) continue;
+        if (e.x + e.size < minX || e.x > maxX || e.y + e.size < minY || e.y > maxY) continue;
+        const fam = getFamily(e.type);
+        let col = null;
+        if (fam === 'furnace' || fam === 'coalgen') col = Math.random() < 0.5 ? '#ffaa44' : '#ff6b35';
+        else if (fam === 'assembler') col = '#7cd2f5';
+        else if (fam === 'chemplant') col = '#5ee0c4';
+        else if (fam === 'miner') col = '#d8c29d';
+        if (!col || Math.random() > 0.045) continue;
+        State.particles.push({
+          x: e.x + 0.3 + Math.random() * (e.size - 0.6),
+          y: e.y + 0.3 + Math.random() * (e.size - 0.6),
+          vx: (Math.random() - 0.5) * 1.1,
+          vy: -0.6 - Math.random() * 1.1,
+          life: 0.45 + Math.random() * 0.35,
+          col,
+          sz: 2.2 + Math.random() * 1.6
+        });
+        if (++spawned >= 2) break;
+      }
+    }
+
     for (const pt of State.particles) {
       const p = Cam.w2s(pt.x, pt.y);
       ctx.fillStyle = pt.col;
       ctx.fillRect(p.x - pt.sz / 2, p.y - pt.sz / 2, pt.sz, pt.sz);
+    }
+
+    // 6.1. Bottleneck / Flux Overlay [B]
+    if (State.bottleneckOverlay) {
+      const palette = {
+        ok:      { fill: 'rgba(63, 214, 126, 0.22)', stroke: '#3fd67e', text: '#8ff5b7' },
+        starved: { fill: 'rgba(240, 169, 67, 0.28)', stroke: '#f0a943', text: '#ffd48a' },
+        blocked: { fill: 'rgba(232, 86, 86, 0.34)',  stroke: '#e85656', text: '#ffaaaa' },
+        paused:  { fill: 'rgba(126, 137, 153, 0.24)', stroke: '#8c99ad', text: '#cbd4e0' }
+      };
+      ctx.save();
+      const fontSz = Math.max(9, Math.min(12, Math.round(ts * 0.28)));
+      ctx.font = `700 ${fontSz}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const e of State.entities.values()) {
+        if (e.x + e.size < minX || e.x > maxX || e.y + e.size < minY || e.y > maxY) continue;
+        const st = getEntityBottleneckStatus(e);
+        if (!st) continue;
+        const pal = palette[st.status] || palette.ok;
+        const ep = Cam.w2s(e.x, e.y);
+        const ew = e.size * ts;
+        const eh = e.size * ts;
+        ctx.fillStyle = pal.fill;
+        ctx.fillRect(ep.x + 1, ep.y + 1, ew - 2, eh - 2);
+        ctx.strokeStyle = pal.stroke;
+        ctx.lineWidth = st.status === 'ok' ? 1.5 : 2.3;
+        ctx.strokeRect(ep.x + 1.5, ep.y + 1.5, ew - 3, eh - 3);
+        if (ts >= 20) {
+          const bw = Math.min(ew - 4, ctx.measureText(st.label).width + 8);
+          const bh = fontSz + 5;
+          const bx = ep.x + ew / 2 - bw / 2;
+          const by = ep.y + 3;
+          ctx.fillStyle = 'rgba(13, 16, 22, 0.88)';
+          ctx.fillRect(bx, by, bw, bh);
+          ctx.fillStyle = pal.text;
+          ctx.fillText(st.label, ep.x + ew / 2, by + bh / 2 + 0.5);
+        }
+      }
+      ctx.restore();
+    }
+
+    // 6.2. Quick Search Radar Ping [Ctrl+F]
+    if (State.searchPing) {
+      const age = (performance.now() - State.searchPing.t0) / 1000;
+      if (age > 3.6) {
+        State.searchPing = null;
+      } else {
+        const sp = Cam.w2s(State.searchPing.x, State.searchPing.y);
+        const fade = Math.max(0, 1 - age / 3.6);
+        ctx.save();
+        for (let k = 0; k < 2; k++) {
+          const phase = ((age * 1.15 + k * 0.5) % 1);
+          const rad = (0.6 + phase * 3.2) * ts;
+          ctx.strokeStyle = `rgba(124, 210, 245, ${((1 - phase) * fade * 0.95).toFixed(3)})`;
+          ctx.lineWidth = 2.6;
+          ctx.beginPath();
+          ctx.arc(sp.x, sp.y, rad, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        if (State.searchPing.label) {
+          ctx.font = '700 12px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+          const tw = ctx.measureText(State.searchPing.label).width + 16;
+          const bx = sp.x - tw / 2;
+          const by = sp.y - ts * 1.2 - 14;
+          ctx.fillStyle = `rgba(14, 20, 30, ${(0.92 * fade).toFixed(3)})`;
+          ctx.fillRect(bx, by, tw, 22);
+          ctx.strokeStyle = `rgba(124, 210, 245, ${fade.toFixed(3)})`;
+          ctx.lineWidth = 1.4;
+          ctx.strokeRect(bx, by, tw, 22);
+          ctx.fillStyle = `rgba(235, 245, 255, ${fade.toFixed(3)})`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(State.searchPing.label, sp.x, by + 11);
+        }
+        ctx.restore();
+      }
     }
 
     // Selected ore deposit highlight
@@ -1048,13 +1250,22 @@ export const Render = {
 
   drawDayNightPass(minX, maxX, minY, maxY, ts, t) {
     const ds = getPlanetDayState();
-    const dark = ds.nightDarkness;
+    const wId = getActivePlanet()?.weather?.id || 'clear';
+    const isEclipse = wId === 'eclipse';
+    const isFlare = wId === 'solar_flare';
+    const dark = isEclipse ? Math.max(ds.nightDarkness, 0.74) : ds.nightDarkness;
     const twi = ds.twilightFactor;
-    if (dark < 0.02 && twi < 0.04) return;
+    if (dark < 0.02 && twi < 0.04 && !isFlare) return;
 
     ctx.save();
+    // 0. Solar flare subtle warm golden shimmer
+    if (isFlare && dark < 0.4) {
+      const pulse = 0.06 + 0.025 * Math.sin(t * 2.2);
+      ctx.fillStyle = `rgba(255, 196, 88, ${pulse.toFixed(3)})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
     // 1. Warm golden/amber twilight tint at sunrise & sunset
-    if (twi > 0.04) {
+    if (twi > 0.04 && !isEclipse) {
       const a = (twi * 0.16).toFixed(3);
       ctx.fillStyle = ds.phase < 0.5
         ? `rgba(235, 148, 86, ${a})`
@@ -1062,10 +1273,12 @@ export const Render = {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
 
-    // 2. Deep atmospheric night veil (keeps terrain & belts cleanly readable!)
+    // 2. Deep atmospheric night / eclipse veil (keeps terrain & belts cleanly readable!)
     if (dark > 0.02) {
-      const nightAlpha = Math.min(0.54, dark * 0.50);
-      ctx.fillStyle = `rgba(7, 13, 30, ${nightAlpha.toFixed(3)})`;
+      const nightAlpha = Math.min(0.58, dark * 0.52);
+      ctx.fillStyle = isEclipse
+        ? `rgba(18, 10, 36, ${nightAlpha.toFixed(3)})`
+        : `rgba(7, 13, 30, ${nightAlpha.toFixed(3)})`;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
     }
 
@@ -1122,7 +1335,14 @@ export const Render = {
           drawPool(ex, ey, 4.0, e.orbitalMode === 'recv' ? '107, 224, 154' : '156, 130, 245', 0.32);
         } else if (fam === 'dyson_receiver' && e.active) {
           drawPool(ex, ey, 4.6, '245, 201, 107', 0.42);
+        } else if (fam === 'beacon' && e.powered) {
+          drawPool(ex, ey, 3.8, '124, 210, 245', 0.34);
         }
+      }
+
+      for (const a of ensurePlanetAnomalies()) {
+        if (a.x + a.size < minX - 4 || a.x > maxX + 4 || a.y + a.size < minY - 4 || a.y > maxY + 4) continue;
+        drawPool(a.x + a.size / 2, a.y + a.size / 2, a.activated ? 5.2 : 3.6, a.activated ? '245, 201, 107' : '196, 124, 255', a.activated ? 0.42 : 0.30);
       }
 
       for (const d of State.drones) {
@@ -2843,6 +3063,27 @@ export const Render = {
           ctx.strokeStyle = active ? '#f5c96b' : '#635846';
           ctx.lineWidth = 1.4;
           ctx.stroke();
+        } else if (fam === 'beacon') {
+          // Overclock Beacon tower: glowing amplification emitter + pulsing energy rings
+          const active = Boolean(e.powered && !e.paused && Array.isArray(e.modules) && e.modules.length > 0);
+          const pulse = active ? (0.75 + 0.25 * Math.sin(t * 5 + e.id)) : 0.25;
+          if (State.selectedId === e.id || State.tool === 'beacon') {
+            const radPx = (BUILDINGS.beacon?.beaconR || 5.5) * ts;
+            ctx.save();
+            ctx.fillStyle = 'rgba(124, 210, 245, 0.08)';
+            ctx.strokeStyle = 'rgba(124, 210, 245, 0.65)';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([6, 4]);
+            ctx.beginPath(); ctx.arc(cx, cy, radPx, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.restore();
+          }
+          ctx.strokeStyle = active ? '#7cd2f5' : '#4a5a6e';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.62, 0, Math.PI * 2); ctx.stroke();
+          ctx.fillStyle = active ? `rgba(124, 210, 245, ${0.85 * pulse})` : '#2c394a';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.30, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = active ? '#e6f8ff' : '#58697d';
+          ctx.beginPath(); ctx.arc(cx, cy, ts * 0.13, 0, Math.PI * 2); ctx.fill();
         } else if (fam === 'silo') {
           // Armored tank dome + segmented glowing fill gauge
           ctx.strokeStyle = '#6c7687';

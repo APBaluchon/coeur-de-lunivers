@@ -1,20 +1,22 @@
-import { WORLD_R } from '../data/constants.js?v=85';
-import { isLiquidResource } from '../data/items.js?v=85';
-import { BUILDINGS, isSorterType, isMinerType, isAssemblerType } from '../data/buildings.js?v=85';
-import { RECIPES } from '../data/recipes.js?v=85';
-import { syncUnlocksFromTech } from '../data/techTree.js?v=85';
-import { BIOMES } from '../data/universe.js?v=85';
-import { keyXY } from './math.js?v=85';
-import { State, resetState } from './state.js?v=85';
-import { generateUniverse, getBody, getSystem } from './universeGen.js?v=85';
+import { WORLD_R } from '../data/constants.js?v=96';
+import { isLiquidResource } from '../data/items.js?v=96';
+import { BUILDINGS, isSorterType, isMinerType, isAssemblerType } from '../data/buildings.js?v=96';
+import { RECIPES } from '../data/recipes.js?v=96';
+import { syncUnlocksFromTech } from '../data/techTree.js?v=96';
+import { BIOMES } from '../data/universe.js?v=96';
+import { keyXY } from './math.js?v=96';
+import { State, resetState, applyDifficultyPreset } from './state.js?v=96';
+import { generateUniverse, getBody, getSystem } from './universeGen.js?v=96';
 import {
   getActivePlanet, bindPlanetToState, syncStateBackToPlanet, expandPlanetOuterOres
-} from './planets.js?v=85';
-import { spawnDrones } from '../sim/drones.js?v=85';
-import { addInv } from '../sim/inventory.js?v=85';
-import { createInitialWeather } from './weather.js?v=85';
-import { createProdStats } from '../sim/prodStats.js?v=85';
-import { serializeZones, deserializeZones } from '../sim/zones.js?v=85';
+} from './planets.js?v=96';
+import { spawnDrones } from '../sim/drones.js?v=96';
+import { addInv } from '../sim/inventory.js?v=96';
+import { createInitialWeather } from './weather.js?v=96';
+import { createProdStats } from '../sim/prodStats.js?v=96';
+import { serializeZones, deserializeZones } from '../sim/zones.js?v=96';
+import { clearAllHistory } from '../sim/history.js?v=96';
+import { ensurePlanetAnomalies } from '../sim/anomalies.js?v=96';
 
 function serializePlanet(p) {
   return {
@@ -42,7 +44,8 @@ function serializePlanet(p) {
     entities: Array.from(p.entities.values()),
     sorters: Array.from(p.sorters.values()),
     ghosts: Array.from(p.ghosts.values()),
-    zones: serializeZones(p.zones)
+    zones: serializeZones(p.zones),
+    anomalies: Array.isArray(p.anomalies) ? p.anomalies : []
   };
 }
 
@@ -83,6 +86,7 @@ function restorePlanetData(pd) {
     drones: [],
     particles: [],
     zones: deserializeZones(pd.zones),
+    anomalies: Array.isArray(pd.anomalies) ? pd.anomalies.map(a => ({ ...a, cost: { ...(a.cost || {}) } })) : [],
     hubId: pd.hubId,
     pylonLinks: [],
     powerGen: 2.0,
@@ -99,6 +103,7 @@ function restorePlanetData(pd) {
   };
 
   expandPlanetOuterOres(planet, State.seed);
+  ensurePlanetAnomalies(planet);
 
   const legacyRefunds = [];
   for (const e of (pd.entities || [])) {
@@ -235,6 +240,7 @@ export const SaveSys = {
     return JSON.stringify({
       version: 6,
       seed: State.seed,
+      difficulty: State.difficulty || 'standard',
       universeGalaxyCount: State.universeGalaxyCount || 3,
       tick: State.tick,
       nextId: State.nextId,
@@ -274,6 +280,10 @@ export const SaveSys = {
       infiniteUpgrades: State.infiniteUpgrades || {},
       cargoDeliveries: State.cargoDeliveries || 0,
       blueprintPastedCount: State.blueprintPastedCount || 0,
+      contracts: State.contracts || null,
+      contractScore: State.contractScore || 0,
+      contractBonusMult: State.contractBonusMult || 1.0,
+      megaProjects: State.megaProjects || { orbital_ring: 0, stargate: 0, stellar_engine: 0 },
       seenTutorials: State.seenTutorials,
       tutorialsEnabled: State.tutorialsEnabled,
       pinnedTechId: State.pinnedTechId,
@@ -290,6 +300,8 @@ export const SaveSys = {
       const seed = d.seed || 73319;
       const galCount = Math.max(3, d.universeGalaxyCount || 3);
       resetState(seed);
+      clearAllHistory();
+      applyDifficultyPreset(d.difficulty || 'standard');
       generateUniverse(seed, galCount);
       State.universeGalaxyCount = galCount;
 
@@ -330,6 +342,12 @@ export const SaveSys = {
       State.infiniteUpgrades = (d.infiniteUpgrades && typeof d.infiniteUpgrades === 'object') ? { ...d.infiniteUpgrades } : {};
       State.cargoDeliveries = d.cargoDeliveries || 0;
       State.blueprintPastedCount = d.blueprintPastedCount || 0;
+      State.contracts = (d.contracts && typeof d.contracts === 'object') ? JSON.parse(JSON.stringify(d.contracts)) : null;
+      State.contractScore = d.contractScore || 0;
+      State.contractBonusMult = d.contractBonusMult || 1.0;
+      State.megaProjects = (d.megaProjects && typeof d.megaProjects === 'object')
+        ? { orbital_ring: 0, stargate: 0, stellar_engine: 0, ...d.megaProjects }
+        : { orbital_ring: 0, stargate: 0, stellar_engine: 0 };
       State.seenTutorials = (d.seenTutorials && typeof d.seenTutorials === 'object') ? { ...d.seenTutorials } : {};
       State.tutorialsEnabled = d.tutorialsEnabled !== undefined ? Boolean(d.tutorialsEnabled) : true;
       State.pinnedTechId = d.pinnedTechId !== undefined ? d.pinnedTechId : 's1_2';

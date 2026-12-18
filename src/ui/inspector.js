@@ -1,35 +1,39 @@
-import { DIR_NAME, DX, DY } from '../data/constants.js?v=85';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=85';
+import { DIR_NAME, DX, DY } from '../data/constants.js?v=96';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=96';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=85';
-import { RECIPES } from '../data/recipes.js?v=85';
-import { keyXY } from '../core/math.js?v=85';
-import { State } from '../core/state.js?v=85';
-import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=85';
-import { getBody } from '../core/universeGen.js?v=85';
+} from '../data/buildings.js?v=96';
+import { RECIPES } from '../data/recipes.js?v=96';
+import { keyXY } from '../core/math.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=96';
+import { getBody } from '../core/universeGen.js?v=96';
 import {
   CARGO_FUEL_ITEMS, BATCH_CHOICES, countBusyCargos
-} from '../sim/spaceLogistics.js?v=85';
-import { Sim } from '../sim/simulation.js?v=85';
+} from '../sim/spaceLogistics.js?v=96';
+import { Sim } from '../sim/simulation.js?v=96';
 import {
   getSplitterPorts, ensureSiloLogistics, toggleSiloItem, getSiloItemLimit, setSiloItemLimit,
   getEffectiveSiloCap, setSiloMaxCap, getDroneMinBatch, setDroneMinBatch,
   ensureOrbitalLogistics, toggleOrbitalItem, getOrbitalItemLimit, setOrbitalItemLimit
-} from '../sim/entities.js?v=85';
-import { listExtractableItems } from '../sim/inventory.js?v=85';
-import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=85';
+} from '../sim/entities.js?v=96';
+import { listExtractableItems } from '../sim/inventory.js?v=96';
+import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=96';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate, formatNum
-} from '../sim/metrics.js?v=85';
-import { getEntityDiagnostics } from '../sim/diagnostics.js?v=85';
-import { copySelectionToBlueprint } from '../sim/blueprints.js?v=85';
-import { SFX } from '../audio/sfx.js?v=85';
-import { Atlas } from '../render/atlas.js?v=85';
-import { toast, syncButtons, setCat, setTool } from './hud.js?v=85';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=85';
-import { triggerTutorial } from './tutorials.js?v=85';
-import { morphInnerHtml } from './domMorph.js?v=85';
+} from '../sim/metrics.js?v=96';
+import { getEntityDiagnostics } from '../sim/diagnostics.js?v=96';
+import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=96';
+import {
+  ANOMALY_DEFS, ensurePlanetAnomalies, getAnomalyActivationState, activateAnomaly
+} from '../sim/anomalies.js?v=96';
+import { copySelectionToBlueprint } from '../sim/blueprints.js?v=96';
+import { SFX } from '../audio/sfx.js?v=96';
+import { Atlas } from '../render/atlas.js?v=96';
+import { toast, syncButtons, setCat, setTool } from './hud.js?v=96';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=96';
+import { triggerTutorial } from './tutorials.js?v=96';
+import { morphInnerHtml } from './domMorph.js?v=96';
 
 let onHudRefresh = null;
 let onOpenCodex = null;
@@ -834,6 +838,51 @@ export function renderInspector() {
     renderLineInspector();
     return;
   }
+  if (State.selectedAnomalyId) {
+    const anom = ensurePlanetAnomalies().find(a => a.id === State.selectedAnomalyId);
+    if (!anom) {
+      State.selectedAnomalyId = null;
+      closeInspector();
+      return;
+    }
+    const def = ANOMALY_DEFS[anom.kind];
+    const st = getAnomalyActivationState(anom);
+    document.getElementById('inspector').classList.add('open');
+    document.getElementById('insp-title').textContent = `Anomalie : ${def?.name || anom.kind}`;
+    const costHtml = Object.entries(anom.cost || {}).map(([k, q]) => {
+      const it = ITEMS[k];
+      const have = st.stock[k] || 0;
+      const ok = have >= q;
+      return `<div class="insp-row">
+        <span style="display:inline-flex;align-items:center;gap:5px;">${renderItemIcon(k, 16)} ${it?.name || k}</span>
+        <span style="font-family:var(--font-mono);color:${ok ? 'var(--ok)' : 'var(--warn)'};">${have} / ${q}</span>
+      </div>`;
+    }).join('');
+    const html = `
+      <div class="insp-card" style="border-color:${anom.activated ? '#f5c96b' : (def?.color || '#c47cff')};">
+        <div style="font-size:12px;color:var(--text-1);line-height:1.45;margin-bottom:8px;">${def?.lore || ''}</div>
+        <div style="padding:7px 9px;background:var(--bg-0);border:1px solid var(--border);border-radius:4px;font-size:12px;">
+          <div style="font-size:10px;text-transform:uppercase;color:var(--text-2);font-weight:700;">Bonus permanent</div>
+          <div style="color:${anom.activated ? 'var(--ok)' : (def?.color || 'var(--accent)')};font-weight:700;margin-top:2px;">${def?.bonusText || ''}</div>
+        </div>
+      </div>
+      ${anom.activated
+        ? `<div class="insp-card" style="border-color:var(--ok);background:rgba(95,168,118,0.08);text-align:center;font-weight:700;color:var(--ok);">Anomalie activée et harmonisée !</div>`
+        : `<div class="insp-card">
+            <div class="section-lbl"><span>Conditions d'activation</span></div>
+            <div class="insp-row">
+              <span>Réseau électrique</span>
+              <span style="color:${st.powered ? 'var(--ok)' : 'var(--crit)'};font-weight:700;">${st.powered ? 'Connectée (OK)' : 'Non alimentée — pose un Pylône'}</span>
+            </div>
+            ${costHtml}
+            <button type="button" class="btn ${st.powered && st.canAfford ? 'ok' : ''}" style="width:100%;justify-content:center;margin-top:8px;" data-action="activate-anomaly" data-anom="${anom.id}" ${st.powered && st.canAfford ? '' : 'disabled'}>
+              Activer l'Anomalie
+            </button>
+          </div>`}
+    `;
+    morphInnerHtml(document.getElementById('insp-body'), html);
+    return;
+  }
   if (State.selectedOre) {
     renderOreInspector();
     return;
@@ -1425,7 +1474,7 @@ export function renderInspector() {
       : `<div style="font-size:11px;color:var(--warn);">${isPump ? 'Nappe liquide épuisée sous la pompe' : 'Gisement épuisé sous la foreuse'}</div>`;
 
     html += `<div class="insp-card">
-      <div class="section-lbl"><span>${isPump ? 'Pompage' : 'Extraction'} · ${Math.round(e.progress * 100)}%</span><span class="section-hint" style="color:var(--ok);font-family:var(--font-mono);">${formatRate(rate)}</span></div>
+      <div class="section-lbl"><span>${isPump ? 'Pompage' : 'Extraction'} · ${Math.round(e.progress * 100)}%</span><span class="section-hint" style="color:var(--ok);font-family:var(--font-mono);">${formatRate(rate * getEntityModuleEffects(e).speedMult * (1 + getEntityModuleEffects(e).prodBonus))}</span></div>
       <div class="bar-bg"><div class="bar-fill" style="width:${Math.round(e.progress * 100)}%;background:var(--ok)"></div></div>
       <div class="inv-list">${resRows}</div>
     </div>`;
@@ -1587,7 +1636,7 @@ export function renderInspector() {
       <div class="section-lbl">Production Nucléaire (Chaleur élevée : +68)</div>
       <div style="display:flex;flex-direction:column;gap:4px;">
         <div class="detail-row"><span>Puissance</span><span style="color:var(--ok)">${genMW.toFixed(1)} MW</span></div>
-        <div class="detail-row"><span>Autonomie Uranium / Isotope</span><span>22 s / 45 s par unité</span></div>
+        <div class="detail-row"><span>Autonomie (U / Iso / Fus / Anti)</span><span>22 s / 45 s / 120 s / 180 s</span></div>
       </div>
     </div>`;
   } else if (fam === 'radiator') {
@@ -1617,6 +1666,54 @@ export function renderInspector() {
         ? `<div style="font-size:11px;color:var(--warn);line-height:1.4;margin-top:4px;">Aucun anneau de Dyson autour de cette étoile. Ouvre la <b>Carte Spatiale [M]</b> et clique sur l'étoile pour lancer des anneaux !</div>`
         : ''}
       <button type="button" class="btn" style="width:100%;justify-content:center;font-size:11px;margin-top:4px;" data-action="open-space">Ouvrir Carte Spatiale [M]</button>
+    </div>`;
+  }
+
+  if (e.type === 'beacon') {
+    const affected = countBeaconTargets(e);
+    html += `<div class="insp-card" style="border-color:rgba(124,210,245,0.45);">
+      <div class="section-lbl"><span>Amplification (Rayon ${BUILDINGS.beacon?.beaconR || 5.5} cases)</span><span style="color:var(--accent);font-family:var(--font-mono);">${affected} machine${affected > 1 ? 's' : ''}</span></div>
+      <div style="font-size:11.5px;color:var(--text-2);line-height:1.4;">Transmet <b>50%</b> des effets de ses Modules à toutes les usines et foreuses à portée.</div>
+    </div>`;
+  }
+
+  const modSlots = getModuleSlots(e.type);
+  const modsUnlocked = Boolean(RECIPES.r_mod_speed?.unlocked || (Array.isArray(e.modules) && e.modules.length > 0));
+  if (modSlots > 0 && modsUnlocked) {
+    if (!Array.isArray(e.modules)) e.modules = [];
+    const mFx = getEntityModuleEffects(e);
+    const slotBtns = [];
+    for (let si = 0; si < modSlots; si++) {
+      const mid = e.modules[si] || null;
+      const md = mid ? MODULE_DEFS[mid] : null;
+      if (md) {
+        slotBtns.push(`<button type="button" class="btn" style="flex:1;justify-content:center;font-size:11px;border-color:${md.color};color:${md.color};" data-action="remove-module" data-id="${e.id}" data-slot="${si}" title="Cliquer pour retirer → Hub">${md.short} ×</button>`);
+      } else {
+        slotBtns.push(`<div style="flex:1;text-align:center;font-size:10px;padding:4px 2px;border:1px dashed var(--border);border-radius:3px;color:var(--text-2);">Vide</div>`);
+      }
+    }
+    const canAdd = e.modules.length < modSlots;
+    const visibleModIds = MODULE_IDS.filter(mid =>
+      !mid.endsWith('2') || RECIPES['r_' + mid]?.unlocked || (hub && (hub.inv?.[mid] || 0) > 0)
+    );
+    const addBtns = canAdd
+      ? visibleModIds.map(mid => {
+        const md = MODULE_DEFS[mid];
+        const have = hub ? (hub.inv?.[mid] || 0) : 0;
+        return `<button type="button" class="btn" style="flex:1 1 30%;justify-content:center;font-size:10.5px;padding:3px 4px;${have > 0 ? `border-color:${md.color};` : 'opacity:0.45;'}" data-action="add-module" data-id="${e.id}" data-mod="${mid}" title="${md.name} : ${md.summary}">+${md.short} (${have})</button>`;
+      }).join('')
+      : '';
+    const fxParts = [];
+    if (mFx.count > 0 || mFx.beaconCount > 0) {
+      fxParts.push(`Vit ×${mFx.speedMult.toFixed(2)}`);
+      fxParts.push(`Élec ×${mFx.powerMult.toFixed(2)}`);
+      if (mFx.prodBonus > 0) fxParts.push(`Prod +${Math.round(mFx.prodBonus * 100)}%`);
+      if (mFx.beaconCount > 0) fxParts.push(`Balise ×${mFx.beaconCount}`);
+    }
+    html += `<div class="insp-card">
+      <div class="section-lbl"><span>Modules (${e.modules.length} / ${modSlots})</span><span class="section-hint">${(mFx.count || mFx.beaconCount) ? fxParts.join(' · ') : 'Vitesse / Prod / Éco'}</span></div>
+      <div style="display:flex;gap:5px;margin-bottom:${addBtns ? '6px' : '0'};">${slotBtns.join('')}</div>
+      ${addBtns ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">${addBtns}</div>` : ''}
     </div>`;
   }
 
@@ -1841,6 +1938,48 @@ export function initInspector(refreshHud, openCodexFn = null, openSpaceFn = null
         SFX.play('click');
         renderInspector();
       }
+      return;
+    }
+    if (action === 'activate-anomaly') {
+      const res = activateAnomaly(btn.dataset.anom);
+      if (res.ok) {
+        SFX.play('unlock');
+        toast(`Anomalie activée : ${res.def?.name} (${res.def?.bonusText}) !`);
+        renderInspector();
+      } else {
+        SFX.play('error');
+        toast(res.error || 'Impossible d\'activer cette anomalie.');
+      }
+      return;
+    }
+    if (action === 'add-module') {
+      const ent = State.entities.get(Number(btn.dataset.id));
+      const mid = btn.dataset.mod;
+      const hub = Sim.getHub();
+      if (!ent || !MODULE_DEFS[mid] || !hub) return;
+      if (!Array.isArray(ent.modules)) ent.modules = [];
+      const slots = getModuleSlots(ent.type);
+      if (ent.modules.length >= slots) return;
+      if ((hub.inv?.[mid] || 0) < 1) {
+        SFX.play('error');
+        toast(`Aucun ${MODULE_DEFS[mid].name} dans le Hub (à fabriquer en Assembleur ou [F]).`);
+        return;
+      }
+      Sim.subInv(hub.inv, mid, 1);
+      ent.modules.push(mid);
+      SFX.play('place');
+      renderInspector();
+      return;
+    }
+    if (action === 'remove-module') {
+      const ent = State.entities.get(Number(btn.dataset.id));
+      const slot = Number(btn.dataset.slot);
+      const hub = Sim.getHub();
+      if (!ent || !Array.isArray(ent.modules) || slot < 0 || slot >= ent.modules.length) return;
+      const [removed] = ent.modules.splice(slot, 1);
+      if (hub && removed) Sim.addInv(hub.inv, removed, 1);
+      SFX.play('click');
+      renderInspector();
       return;
     }
     if (action === 'colony-relay-kit') {

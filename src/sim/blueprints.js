@@ -1,8 +1,9 @@
-import { BUILDINGS } from '../data/buildings.js?v=85';
-import { State } from '../core/state.js?v=85';
-import { placeGhost, canPlace } from './entities.js?v=85';
-import { placeSorterGhost } from './sorters.js?v=85';
-import { SFX } from '../audio/sfx.js?v=85';
+import { BUILDINGS } from '../data/buildings.js?v=96';
+import { State } from '../core/state.js?v=96';
+import { placeGhost, canPlace } from './entities.js?v=96';
+import { placeSorterGhost } from './sorters.js?v=96';
+import { beginUndoBatch, endUndoBatch } from './history.js?v=96';
+import { SFX } from '../audio/sfx.js?v=96';
 
 /**
  * Captures a set of entities & point-to-point sorters into a normalized Blueprint.
@@ -193,6 +194,7 @@ export function pasteBlueprintAt(tx, ty) {
   let placedSorters = 0;
   let skipped = 0;
 
+  beginUndoBatch('Collage de plan');
   for (const e of rotBp.entities) {
     if (!BUILDINGS[e.type]?.unlocked) { skipped++; continue; }
     if (placeGhost(e.type, tx + e.dx, ty + e.dy, e.dir, e.bpMeta)) {
@@ -210,10 +212,140 @@ export function pasteBlueprintAt(tx, ty) {
       skipped++;
     }
   }
+  endUndoBatch();
 
   if (placedEntities + placedSorters > 0) {
     State.blueprintPastedCount = (State.blueprintPastedCount || 0) + 1;
     SFX.play('place');
   }
   return { placedEntities, placedSorters, skipped };
+}
+
+const BP_STORAGE_KEY = 'coeur_univers_blueprints_v1';
+const BP_PREFIX = 'DYSONBP1:';
+
+function toBase64Utf8(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function fromBase64Utf8(b64) {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+export function encodeBlueprintCode(name, bp) {
+  if (!bp) return '';
+  const payload = {
+    v: 1,
+    name: String(name || 'Plan sans nom').slice(0, 48),
+    entities: Array.isArray(bp.entities) ? bp.entities : [],
+    sorters: Array.isArray(bp.sorters) ? bp.sorters : []
+  };
+  return BP_PREFIX + toBase64Utf8(JSON.stringify(payload));
+}
+
+export function decodeBlueprintCode(raw) {
+  const txt = String(raw || '').trim();
+  if (!txt) return { ok: false, error: 'Code vide.' };
+  try {
+    let jsonStr = txt;
+    if (txt.startsWith(BP_PREFIX)) {
+      jsonStr = fromBase64Utf8(txt.slice(BP_PREFIX.length));
+    }
+    const data = JSON.parse(jsonStr);
+    if (!data || !Array.isArray(data.entities) || !Array.isArray(data.sorters)) {
+      return { ok: false, error: 'Format de plan invalide.' };
+    }
+    const entities = data.entities.filter(e =>
+      e && typeof e.type === 'string' && BUILDINGS[e.type]?.buildable &&
+      Number.isFinite(e.dx) && Number.isFinite(e.dy)
+    ).map(e => ({
+      type: e.type,
+      dx: Math.round(e.dx),
+      dy: Math.round(e.dy),
+      size: BUILDINGS[e.type].size,
+      dir: ((Math.round(e.dir || 0) % 4) + 4) % 4,
+      bpMeta: e.bpMeta && typeof e.bpMeta === 'object' ? e.bpMeta : null
+    }));
+    const sorters = data.sorters.filter(s =>
+      s && typeof s.type === 'string' && BUILDINGS[s.type] &&
+      Number.isFinite(s.fromDx) && Number.isFinite(s.fromDy) &&
+      Number.isFinite(s.toDx) && Number.isFinite(s.toDy)
+    ).map(s => ({
+      type: s.type,
+      fromDx: Math.round(s.fromDx),
+      fromDy: Math.round(s.fromDy),
+      toDx: Math.round(s.toDx),
+      toDy: Math.round(s.toDy),
+      filter: s.filter || null
+    }));
+    if (entities.length === 0 && sorters.length === 0) {
+      return { ok: false, error: 'Ce plan ne contient aucun bâtiment valide.' };
+    }
+    return {
+      ok: true,
+      name: String(data.name || 'Plan importé').slice(0, 48),
+      bp: { entities, sorters }
+    };
+  } catch (err) {
+    return { ok: false, error: 'Code corrompu ou illisible.' };
+  }
+}
+
+export function loadSavedBlueprints() {
+  try {
+    const raw = localStorage.getItem(BP_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        State.savedBlueprints = parsed.filter(item => item && item.id && item.bp);
+        return State.savedBlueprints;
+      }
+    }
+  } catch (e) { /* ignore */ }
+  if (!Array.isArray(State.savedBlueprints)) State.savedBlueprints = [];
+  return State.savedBlueprints;
+}
+
+export function persistSavedBlueprints() {
+  try {
+    localStorage.setItem(BP_STORAGE_KEY, JSON.stringify(State.savedBlueprints || []));
+  } catch (e) { /* ignore quota */ }
+}
+
+export function saveBlueprintToLibrary(name, bp = State.blueprint) {
+  if (!bp || ((!bp.entities || bp.entities.length === 0) && (!bp.sorters || bp.sorters.length === 0))) {
+    return null;
+  }
+  loadSavedBlueprints();
+  const cleanName = String(name || '').trim().slice(0, 48) || `Plan #${State.savedBlueprints.length + 1}`;
+  const entry = {
+    id: `bp_${Date.now()}_${Math.floor(Math.random() * 9999)}`,
+    name: cleanName,
+    createdAt: Date.now(),
+    bp: JSON.parse(JSON.stringify(bp))
+  };
+  State.savedBlueprints.unshift(entry);
+  persistSavedBlueprints();
+  return entry;
+}
+
+export function deleteSavedBlueprint(id) {
+  loadSavedBlueprints();
+  State.savedBlueprints = State.savedBlueprints.filter(x => x.id !== id);
+  persistSavedBlueprints();
+}
+
+export function equipSavedBlueprint(id) {
+  loadSavedBlueprints();
+  const found = State.savedBlueprints.find(x => x.id === id);
+  if (!found) return null;
+  State.blueprint = JSON.parse(JSON.stringify(found.bp));
+  State.blueprintRot = 0;
+  return found;
 }

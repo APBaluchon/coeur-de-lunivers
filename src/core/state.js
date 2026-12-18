@@ -1,7 +1,47 @@
-import { WORLD_R, AMBIENT_TEMP } from '../data/constants.js?v=85';
+import { WORLD_R, AMBIENT_TEMP } from '../data/constants.js?v=96';
+
+export const DIFFICULTY_PRESETS = {
+  relaxed: {
+    id: 'relaxed',
+    label: 'Détente (Riche)',
+    desc: 'Gisements ×2 · Énergie -25% · Chaleur -25%',
+    richnessMult: 2.0,
+    powerMult: 0.75,
+    heatMult: 0.75
+  },
+  standard: {
+    id: 'standard',
+    label: 'Standard',
+    desc: 'Équilibrage normal (×1.0)',
+    richnessMult: 1.0,
+    powerMult: 1.0,
+    heatMult: 1.0
+  },
+  hard: {
+    id: 'hard',
+    label: 'Industriel Extrême',
+    desc: 'Gisements ×0.65 · Énergie +30% · Chaleur +30%',
+    richnessMult: 0.65,
+    powerMult: 1.30,
+    heatMult: 1.30
+  }
+};
+
+export function applyDifficultyPreset(diffId = 'standard') {
+  const p = DIFFICULTY_PRESETS[diffId] || DIFFICULTY_PRESETS.standard;
+  State.difficulty = p.id;
+  State.diffRichnessMult = p.richnessMult;
+  State.diffPowerMult = p.powerMult;
+  State.diffHeatMult = p.heatMult;
+  return p;
+}
 
 export const State = {
   seed: 73319,
+  difficulty: 'standard',
+  diffRichnessMult: 1.0,
+  diffPowerMult: 1.0,
+  diffHeatMult: 1.0,
   tick: 0,
   nextId: 1,
   ores: new Map(),
@@ -73,6 +113,13 @@ export const State = {
   elecOverlay: false,
   heatOverlay: false,
   zonesOverlay: true,
+  bottleneckOverlay: false,
+  searchPing: null,
+  savedBlueprints: [],
+  contracts: null,
+  contractScore: 0,
+  contractBonusMult: 1.0,
+  megaProjects: { orbital_ring: 0, stargate: 0, stellar_engine: 0 },
   activeZoneId: null,
   zonePaintMode: null, // null | 'rect' | 'brush' | 'erase'
   zoneRectStart: null,
@@ -85,6 +132,7 @@ export const State = {
   selectedSorterId: null,
   selectedGhostId: null,
   selectedOre: null,
+  selectedAnomalyId: null,
   selectedLineIds: null,
   multiSelIds: [],
   multiSelSorterIds: [],
@@ -166,6 +214,7 @@ export function resetState(seed) {
   State.selectedSorterId = null;
   State.selectedGhostId = null;
   State.selectedOre = null;
+  State.selectedAnomalyId = null;
   State.selectedLineIds = null;
   State.multiSelIds = [];
   State.multiSelSorterIds = [];
@@ -183,5 +232,12 @@ export function resetState(seed) {
   State.sorterStart = null;
   State.craftOpen = false;
   State.openTierFamily = null;
+  State.bottleneckOverlay = false;
+  State.searchPing = null;
+  State.contracts = null;
+  State.contractScore = 0;
+  State.contractBonusMult = 1.0;
+  State.megaProjects = { orbital_ring: 0, stargate: 0, stellar_engine: 0 };
   State.tierChoice = { belt: 'belt1', sorter: 'sorter1', miner: 'miner', pump: 'pump', furnace: 'furnace', assembler: 'assembler', chemplant: 'chemplant' };
+  applyDifficultyPreset('standard');
 }
