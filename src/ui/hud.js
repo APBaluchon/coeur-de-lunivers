@@ -1,26 +1,26 @@
-import { ITEMS } from '../data/items.js?v=120';
-import { BUILDINGS, getFamily } from '../data/buildings.js?v=120';
-import { TECH_TREE } from '../data/techTree.js?v=120';
-import { State } from '../core/state.js?v=120';
+import { ITEMS } from '../data/items.js?v=121';
+import { BUILDINGS, getFamily } from '../data/buildings.js?v=121';
+import { TECH_TREE } from '../data/techTree.js?v=121';
+import { State } from '../core/state.js?v=121';
 import {
   getActivePlanet, getGlobalHubCount, getSystemDysonMW, getSpaceVisionLevel, getPlanetDayState
-} from '../core/planets.js?v=120';
-import { Sim } from '../sim/simulation.js?v=120';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=120';
-import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=120';
-import { collectEmpireAlerts } from '../sim/alerts.js?v=120';
-import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=120';
-import { checkAchievements } from '../sim/achievements.js?v=120';
-import { hasReadyContract } from '../sim/contracts.js?v=120';
-import { hasFundableMegaProject } from '../sim/megaprojects.js?v=120';
-import { Atlas } from '../render/atlas.js?v=120';
-import { canvas } from '../render/camera.js?v=120';
-import { SFX } from '../audio/sfx.js?v=120';
-import { Music } from '../audio/music.js?v=120';
-import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=120';
-import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=120';
-import { morphInnerHtml } from './domMorph.js?v=120';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=120';
+} from '../core/planets.js?v=121';
+import { Sim } from '../sim/simulation.js?v=121';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=121';
+import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=121';
+import { collectEmpireAlerts } from '../sim/alerts.js?v=121';
+import { collectStockSummary, togglePinnedItem } from '../sim/stockSummary.js?v=121';
+import { checkAchievements } from '../sim/achievements.js?v=121';
+import { hasReadyContract } from '../sim/contracts.js?v=121';
+import { hasFundableMegaProject } from '../sim/megaprojects.js?v=121';
+import { Atlas } from '../render/atlas.js?v=121';
+import { canvas } from '../render/camera.js?v=121';
+import { SFX } from '../audio/sfx.js?v=121';
+import { Music } from '../audio/music.js?v=121';
+import { triggerTutorial, checkPassiveTutorials } from './tutorials.js?v=121';
+import { renderStockPanel, isStockPanelOpen } from './stockModal.js?v=121';
+import { morphInnerHtml } from './domMorph.js?v=121';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=121';
 
 export function toast(msg) {
   const box = document.getElementById('toast-box');

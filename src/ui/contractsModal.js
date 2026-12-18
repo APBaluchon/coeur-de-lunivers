@@ -1,21 +1,21 @@
-import { ITEMS } from '../data/items.js?v=120';
-import { State } from '../core/state.js?v=120';
+import { ITEMS } from '../data/items.js?v=121';
+import { State } from '../core/state.js?v=121';
 import {
   ensureContractsState, getContractProgress, claimContract, rerollContract
-} from '../sim/contracts.js?v=120';
+} from '../sim/contracts.js?v=121';
 import {
   MEGAPROJECT_DEFS, getMegaProjectPhaseStatus, fundNextMegaProjectPhase
-} from '../sim/megaprojects.js?v=120';
+} from '../sim/megaprojects.js?v=121';
 import {
   ensurePlanetRaidState, computePlanetThreatLevel, FLANK_NAMES, RAID_TACTICS,
   MIL_UPGRADE_DEFS, getHostileCoreStock, getMilUpgradeCost, buyMilitaryUpgrade,
   isRaidsEnabled, toggleRaidsEnabled, BIOME_ENEMY_INFO, getPlanetBiomeEnemyKind
-} from '../sim/raids.js?v=120';
-import { Cam } from '../render/camera.js?v=120';
-import { renderItemIcon } from './itemIcon.js?v=120';
-import { morphInnerHtml } from './domMorph.js?v=120';
-import { toast, closeModals } from './hud.js?v=120';
-import { SFX } from '../audio/sfx.js?v=120';
+} from '../sim/raids.js?v=121';
+import { Cam } from '../render/camera.js?v=121';
+import { renderItemIcon } from './itemIcon.js?v=121';
+import { morphInnerHtml } from './domMorph.js?v=121';
+import { toast, closeModals } from './hud.js?v=121';
+import { SFX } from '../audio/sfx.js?v=121';
 
 let activeTab = 'contracts'; // 'contracts' | 'megaprojects' | 'defense'
 

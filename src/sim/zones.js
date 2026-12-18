@@ -1,6 +1,7 @@
-import { WORLD_R } from '../data/constants.js?v=120';
-import { keyXY } from '../core/math.js?v=120';
-import { State } from '../core/state.js?v=120';
+import { WORLD_R } from '../data/constants.js?v=121';
+import { isTileInPlanet } from '../core/math.js?v=121';
+import { keyXY } from '../core/math.js?v=121';
+import { State } from '../core/state.js?v=121';
 
 export const ZONE_PALETTE = [
   '#5ec9f2', // Cyan
@@ -70,7 +71,7 @@ export function recolorZone(zoneId, color) {
 }
 
 function inBounds(tx, ty) {
-  return tx >= -WORLD_R && tx < WORLD_R && ty >= -WORLD_R && ty < WORLD_R;
+  return isTileInPlanet(tx, ty);
 }
 
 export function paintZoneTile(zoneId, tx, ty) {

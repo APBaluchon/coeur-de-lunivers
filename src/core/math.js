@@ -1,4 +1,4 @@
-import { WORLD_R } from '../data/constants.js?v=120';
+import { WORLD_R } from '../data/constants.js?v=121';
 
 export function mulberry32(a) {
   return function () {
@@ -16,4 +16,11 @@ export function heatIdx(tx, ty) {
   const y = ty + WORLD_R;
   if (x < 0 || y < 0 || x >= WORLD_R * 2 || y >= WORLD_R * 2) return -1;
   return y * (WORLD_R * 2) + x;
+}
+
+export function isTileInPlanet(tx, ty, margin = 0) {
+  const r = WORLD_R - margin;
+  const cx = tx + 0.5;
+  const cy = ty + 0.5;
+  return (cx * cx + cy * cy) <= r * r;
 }

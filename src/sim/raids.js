@@ -1,11 +1,11 @@
-import { WORLD_R } from '../data/constants.js?v=120';
-import { ITEMS } from '../data/items.js?v=120';
-import { BUILDINGS, isBeltType } from '../data/buildings.js?v=120';
-import { State } from '../core/state.js?v=120';
-import { getActivePlanet } from '../core/planets.js?v=120';
-import { getHub, getAt, removeEntity, placeGhost } from './entities.js?v=120';
-import { addInv, subInv } from './inventory.js?v=120';
-import { captureEntityBpMeta } from './history.js?v=120';
+import { WORLD_R } from '../data/constants.js?v=121';
+import { ITEMS } from '../data/items.js?v=121';
+import { BUILDINGS, isBeltType } from '../data/buildings.js?v=121';
+import { State } from '../core/state.js?v=121';
+import { getActivePlanet } from '../core/planets.js?v=121';
+import { getHub, getAt, removeEntity, placeGhost } from './entities.js?v=121';
+import { addInv, subInv } from './inventory.js?v=121';
+import { captureEntityBpMeta } from './history.js?v=121';
 
 export const FLANK_NAMES = ['Nord', 'Est', 'Sud', 'Ouest'];
 

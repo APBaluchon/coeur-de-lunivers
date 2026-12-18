@@ -1,13 +1,13 @@
-import { WORLD_R, FIXED_DT } from '../data/constants.js?v=120';
-import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=120';
-import { mulberry32, keyXY } from './math.js?v=120';
-import { State } from './state.js?v=120';
-import { getGalaxy, getSystem, getBody, expandUniverseWithNewGalaxy } from './universeGen.js?v=120';
-import { createInitialWeather, getWeatherDef } from './weather.js?v=120';
-import { createProdStats } from '../sim/prodStats.js?v=120';
-import { createEntity } from '../sim/entities.js?v=120';
-import { spawnDrones } from '../sim/drones.js?v=120';
-import { subInv } from '../sim/inventory.js?v=120';
+import { WORLD_R, FIXED_DT } from '../data/constants.js?v=121';
+import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=121';
+import { mulberry32, keyXY, isTileInPlanet } from './math.js?v=121';
+import { State } from './state.js?v=121';
+import { getGalaxy, getSystem, getBody, expandUniverseWithNewGalaxy } from './universeGen.js?v=121';
+import { createInitialWeather, getWeatherDef } from './weather.js?v=121';
+import { createProdStats } from '../sim/prodStats.js?v=121';
+import { createEntity } from '../sim/entities.js?v=121';
+import { spawnDrones } from '../sim/drones.js?v=121';
+import { subInv } from '../sim/inventory.js?v=121';
 
 export function getActivePlanet() {
   return State.planets.get(State.activePlanetId) || null;
@@ -138,7 +138,7 @@ export function createPlanetState(bodyId, baseSeed) {
           const tx = cx + dx;
           const ty = cy + dy;
           if (Math.abs(tx) < 5 && Math.abs(ty) < 5) continue;
-          if (Math.abs(tx) >= WORLD_R - 1 || Math.abs(ty) >= WORLD_R - 1) continue;
+          if (!isTileInPlanet(tx, ty, 1.5)) continue;
           const dist = Math.hypot(tx, ty);
           const amt = Math.floor(base * richness * (State.diffRichnessMult || 1) * (1 + dist / 30) * (0.8 + rng() * 0.45));
           planet.ores.set(keyXY(tx, ty), { type, amount: amt, max: amt });
@@ -228,7 +228,7 @@ export function expandPlanetOuterOres(planet, baseSeed = State.seed) {
           if (Math.hypot(dx, dy) <= rad + 0.35) {
             const tx = cx + dx;
             const ty = cy + dy;
-            if (Math.abs(tx) >= WORLD_R - 1 || Math.abs(ty) >= WORLD_R - 1) continue;
+            if (!isTileInPlanet(tx, ty, 1.5)) continue;
             const k = keyXY(tx, ty);
             if (!planet.ores.has(k)) {
               const amt = Math.floor(1400 * richness * (0.85 + rng() * 0.4));
@@ -256,7 +256,7 @@ export function expandPlanetOuterOres(planet, baseSeed = State.seed) {
           const ty = cy + dy;
           // Never touch the legacy [-64, 64] interior where existing buildings might live
           if (Math.abs(tx) < 65 && Math.abs(ty) < 65) continue;
-          if (Math.abs(tx) >= WORLD_R - 1 || Math.abs(ty) >= WORLD_R - 1) continue;
+          if (!isTileInPlanet(tx, ty, 1.5)) continue;
           const dist = Math.hypot(tx, ty);
           const amt = Math.floor(1150 * richness * (1 + dist / 30) * (0.8 + rng() * 0.45));
           planet.ores.set(keyXY(tx, ty), { type: resType, amount: amt, max: amt });

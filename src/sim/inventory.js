@@ -1,7 +1,7 @@
-import { BUILDINGS, isBeltType, isFurnaceType, isCrafterType } from '../data/buildings.js?v=120';
-import { RECIPES } from '../data/recipes.js?v=120';
-import { State } from '../core/state.js?v=120';
-import { ensureOrbitalLogistics, getEffectiveSiloCap } from './entities.js?v=120';
+import { BUILDINGS, isBeltType, isFurnaceType, isCrafterType } from '../data/buildings.js?v=121';
+import { RECIPES } from '../data/recipes.js?v=121';
+import { State } from '../core/state.js?v=121';
+import { ensureOrbitalLogistics, getEffectiveSiloCap } from './entities.js?v=121';
 
 export function countInv(inv) {
   let s = 0;

@@ -1,13 +1,13 @@
-import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=120';
-import { isLiquidResource } from '../data/items.js?v=120';
+import { AMBIENT_TEMP, WORLD_R } from '../data/constants.js?v=121';
+import { isLiquidResource } from '../data/items.js?v=121';
 import {
   BUILDINGS, getFamily,
   isBeltType, isSorterType, isMinerType, isPumpType, isFurnaceType, isAssemblerType, isChemPlantType
-} from '../data/buildings.js?v=120';
-import { keyXY } from '../core/math.js?v=120';
-import { State } from '../core/state.js?v=120';
-import { recordHistoryOp } from './history.js?v=120';
-import { findAnomalyAt } from './anomalies.js?v=120';
+} from '../data/buildings.js?v=121';
+import { keyXY, isTileInPlanet } from '../core/math.js?v=121';
+import { State } from '../core/state.js?v=121';
+import { recordHistoryOp } from './history.js?v=121';
+import { findAnomalyAt } from './anomalies.js?v=121';
 
 let onEntityRemovedHandler = null;
 
@@ -123,7 +123,7 @@ export function canPlace(type, tx, ty, dir = State.toolDir) {
     for (let dx = 0; dx < def.size; dx++) {
       const x = tx + dx;
       const y = ty + dy;
-      if (Math.abs(x) >= WORLD_R || Math.abs(y) >= WORLD_R) return false;
+      if (!isTileInPlanet(x, y)) return false;
       if (findAnomalyAt(x, y)) return false;
       if (State.ghostGrid.has(keyXY(x, y))) return false;
       const ex = getAt(x, y);
@@ -164,7 +164,7 @@ export function canMoveEntityTo(ent, tx, ty) {
     for (let dx = 0; dx < ent.size; dx++) {
       const x = tx + dx;
       const y = ty + dy;
-      if (Math.abs(x) >= WORLD_R || Math.abs(y) >= WORLD_R) {
+      if (!isTileInPlanet(x, y)) {
         return { ok: false, reason: 'Hors des limites de la carte' };
       }
       if (State.ghostGrid.has(keyXY(x, y))) {

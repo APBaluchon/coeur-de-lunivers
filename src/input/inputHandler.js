@@ -1,30 +1,30 @@
-import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=120';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=120';
+import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=121';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=121';
 import {
   BUILDINGS, isBeltType, isWallType, isSorterType, isMinerType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=120';
-import { keyXY } from '../core/math.js?v=120';
-import { State } from '../core/state.js?v=120';
-import { getPlanetDayState } from '../core/planets.js?v=120';
-import { Sim } from '../sim/simulation.js?v=120';
-import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=120';
-import { getGeothermalMult } from '../sim/powerGrid.js?v=120';
+} from '../data/buildings.js?v=121';
+import { keyXY } from '../core/math.js?v=121';
+import { State } from '../core/state.js?v=121';
+import { getPlanetDayState } from '../core/planets.js?v=121';
+import { Sim } from '../sim/simulation.js?v=121';
+import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=121';
+import { getGeothermalMult } from '../sim/powerGrid.js?v=121';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate
-} from '../sim/metrics.js?v=120';
+} from '../sim/metrics.js?v=121';
 import {
   getEntityDiagnostics, isFootprintCoveredByPower
-} from '../sim/diagnostics.js?v=120';
-import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=120';
-import { computeBeltPath } from '../sim/beltPath.js?v=120';
+} from '../sim/diagnostics.js?v=121';
+import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=121';
+import { computeBeltPath } from '../sim/beltPath.js?v=121';
 import {
   undoAction, redoAction, recordHistoryOp, captureEntityBpMeta, beginUndoBatch, endUndoBatch
-} from '../sim/history.js?v=120';
-import { findAnomalyAt } from '../sim/anomalies.js?v=120';
-import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=120';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=120';
-import { SFX } from '../audio/sfx.js?v=120';
-import { canvas, miniCanvas, Cam } from '../render/camera.js?v=120';
+} from '../sim/history.js?v=121';
+import { findAnomalyAt } from '../sim/anomalies.js?v=121';
+import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=121';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=121';
+import { SFX } from '../audio/sfx.js?v=121';
+import { canvas, miniCanvas, Cam } from '../render/camera.js?v=121';
 
 export const Input = {
   keys: new Set(),
@@ -590,8 +590,16 @@ export const Input = {
 
     const jumpMini = e => {
       const rect = miniCanvas.getBoundingClientRect();
-      Cam.x = ((e.clientX - rect.left) / rect.width * 2 - 1) * WORLD_R;
-      Cam.y = ((e.clientY - rect.top) / rect.height * 2 - 1) * WORLD_R;
+      let nx = ((e.clientX - rect.left) / rect.width * 2 - 1) * WORLD_R;
+      let ny = ((e.clientY - rect.top) / rect.height * 2 - 1) * WORLD_R;
+      const d = Math.hypot(nx, ny);
+      if (d > WORLD_R - 2) {
+        const k = (WORLD_R - 2) / d;
+        nx *= k;
+        ny *= k;
+      }
+      Cam.x = nx;
+      Cam.y = ny;
     };
     miniCanvas.addEventListener('mousedown', e => { this.miniDrag = true; jumpMini(e); });
     miniCanvas.addEventListener('mousemove', e => { if (this.miniDrag) jumpMini(e); });
@@ -1207,7 +1215,12 @@ export const Input = {
     if (this.keys.has('s') || this.keys.has('arrowdown')) Cam.y += s;
     if (this.keys.has('q') || this.keys.has('a') || this.keys.has('arrowleft')) Cam.x -= s;
     if (this.keys.has('d') || this.keys.has('arrowright')) Cam.x += s;
-    Cam.x = Math.max(-WORLD_R, Math.min(WORLD_R, Cam.x));
-    Cam.y = Math.max(-WORLD_R, Math.min(WORLD_R, Cam.y));
+    const camDist = Math.hypot(Cam.x, Cam.y);
+    const maxCamR = WORLD_R + 14;
+    if (camDist > maxCamR) {
+      const k = maxCamR / camDist;
+      Cam.x *= k;
+      Cam.y *= k;
+    }
   }
 };

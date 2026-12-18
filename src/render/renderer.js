@@ -1,26 +1,26 @@
-import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=120';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=120';
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=121';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=121';
 import {
   BUILDINGS, getFamily, isBeltType, isWallType, isSorterType, isMinerType
-} from '../data/buildings.js?v=120';
-import { RECIPES } from '../data/recipes.js?v=120';
-import { BIOMES } from '../data/universe.js?v=120';
-import { keyXY, heatIdx } from '../core/math.js?v=120';
-import { State } from '../core/state.js?v=120';
-import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=120';
-import { Sim } from '../sim/simulation.js?v=120';
-import { getSplitterPorts } from '../sim/entities.js?v=120';
-import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=120';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=120';
-import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=120';
-import { previewBlueprintAt } from '../sim/blueprints.js?v=120';
-import { computeBeltPath } from '../sim/beltPath.js?v=120';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=120';
-import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=120';
-import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=120';
-import { ensurePlanetRaidState, getEntityMaxHp, getMilitaryMults } from '../sim/raids.js?v=120';
-import { Atlas } from './atlas.js?v=120';
-import { canvas, ctx, Cam } from './camera.js?v=120';
+} from '../data/buildings.js?v=121';
+import { RECIPES } from '../data/recipes.js?v=121';
+import { BIOMES } from '../data/universe.js?v=121';
+import { keyXY, heatIdx, isTileInPlanet } from '../core/math.js?v=121';
+import { State } from '../core/state.js?v=121';
+import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=121';
+import { Sim } from '../sim/simulation.js?v=121';
+import { getSplitterPorts } from '../sim/entities.js?v=121';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=121';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=121';
+import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=121';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=121';
+import { computeBeltPath } from '../sim/beltPath.js?v=121';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=121';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=121';
+import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=121';
+import { ensurePlanetRaidState, getEntityMaxHp, getMilitaryMults } from '../sim/raids.js?v=121';
+import { Atlas } from './atlas.js?v=121';
+import { canvas, ctx, Cam } from './camera.js?v=121';
 
 const BUILDING_PALETTE = {
   hub:       ['#363d4a', '#7cd2f5', '#1d222b'],
@@ -363,13 +363,39 @@ function getTurnAngles(turnFrom, exitDir) {
   return { a0, da };
 }
 
+const BIOME_ATMO_RGB = {
+  temperate: '92, 182, 255',
+  arid:      '242, 174, 92',
+  volcanic:  '255, 108, 56',
+  cryo:      '126, 224, 255',
+  seuil:     '186, 122, 255'
+};
+
+const SPACE_STARS = Array.from({ length: 120 }, (_, i) => {
+  const s1 = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  const s2 = Math.sin(i * 269.5 + 183.3) * 43758.5453;
+  const s3 = Math.sin(i * 419.2 + 71.9) * 43758.5453;
+  const fx = s1 - Math.floor(s1);
+  const fy = s2 - Math.floor(s2);
+  const fb = s3 - Math.floor(s3);
+  return {
+    fx,
+    fy,
+    r: 0.7 + fb * 1.4,
+    a: 0.25 + fb * 0.65,
+    tint: i % 9 === 0 ? '#b8dcff' : (i % 13 === 0 ? '#ffe4b8' : '#ffffff')
+  };
+});
+
 export const Render = {
   draw(mouseWorld) {
     const activePlanet = State.planets.get(State.activePlanetId);
     const biome = BIOMES[activePlanet?.biome || 'temperate'] || BIOMES.temperate;
+    const atmoRgb = BIOME_ATMO_RGB[biome.id] || BIOME_ATMO_RGB.temperate;
 
     ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = biome.clearColor;
+    // Deep space void outside the circular planet
+    ctx.fillStyle = '#07090f';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
 
     const tl = Cam.s2w(0, 0);
@@ -386,10 +412,65 @@ export const Render = {
     const dsFrame = getPlanetDayState(activePlanet);
     this._windPhase = (this._windPhase || 0) + dtSim * (2.6 * Math.max(0.35, dsFrame.windNow));
 
+    // Planet disk geometry in screen space
+    const pc = Cam.w2s(0, 0);
+    const pr = WORLD_R * ts;
+    const cornerDist = Math.max(
+      Math.hypot(0 - pc.x, 0 - pc.y),
+      Math.hypot(canvas.width - pc.x, 0 - pc.y),
+      Math.hypot(0 - pc.x, canvas.height - pc.y),
+      Math.hypot(canvas.width - pc.x, canvas.height - pc.y)
+    );
+    const edgeVisible = cornerDist > pr - 4;
+
+    if (edgeVisible) {
+      // Subtle parallax starfield in space around the planet
+      ctx.save();
+      const pxOff = -(Cam.x * 2.4);
+      const pyOff = -(Cam.y * 2.4);
+      for (let i = 0; i < SPACE_STARS.length; i++) {
+        const st = SPACE_STARS[i];
+        let sx = (st.fx * canvas.width + pxOff) % canvas.width;
+        let sy = (st.fy * canvas.height + pyOff) % canvas.height;
+        if (sx < 0) sx += canvas.width;
+        if (sy < 0) sy += canvas.height;
+        if (Math.hypot(sx - pc.x, sy - pc.y) < pr + 4) continue;
+        const tw = 0.72 + 0.28 * Math.sin(t * 1.8 + i * 1.7);
+        ctx.globalAlpha = st.a * tw;
+        ctx.fillStyle = st.tint;
+        ctx.fillRect(sx, sy, st.r, st.r);
+      }
+      ctx.restore();
+
+      // Atmospheric glow halo around the planet disk
+      const haloOut = pr + Math.max(40, Math.min(180, ts * 5.2));
+      const haloIn = Math.max(0, pr * 0.92);
+      const grad = ctx.createRadialGradient(pc.x, pc.y, haloIn, pc.x, pc.y, haloOut);
+      grad.addColorStop(0, `rgba(${atmoRgb}, 0.0)`);
+      grad.addColorStop(0.58, `rgba(${atmoRgb}, 0.26)`);
+      grad.addColorStop(0.76, `rgba(${atmoRgb}, 0.14)`);
+      grad.addColorStop(1, `rgba(${atmoRgb}, 0.0)`);
+      ctx.save();
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(pc.x, pc.y, haloOut, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Clip terrain & surface details to the circular planet disk
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(pc.x, pc.y, pr, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = biome.clearColor;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
     // 1. Neutral Terrain, Ores & Thermal Overlay
     const liquidTiles = [];
     for (let ty = minY; ty <= maxY; ty++) {
       for (let tx = minX; tx <= maxX; tx++) {
+        if (!isTileInPlanet(tx, ty)) continue;
         const p = Cam.w2s(tx, ty);
         const pNext = Cam.w2s(tx + 1, ty + 1);
         const sx = Math.floor(p.x);
@@ -422,6 +503,31 @@ export const Render = {
     if (liquidTiles.length) {
       for (const lt of liquidTiles) drawLiquidBank(lt.tx, lt.ty, lt.sx, lt.sy, lt.szX, lt.szY, lt.type);
       for (const lt of liquidTiles) drawLiquidTile(lt.tx, lt.ty, lt.sx, lt.sy, lt.szX, lt.szY, lt.type, t);
+    }
+
+    // Subtle planetary limb shading + luminous inner horizon rim
+    if (edgeVisible) {
+      const limbIn = Math.max(0, pr - Math.max(36, ts * 4.2));
+      const limbGrad = ctx.createRadialGradient(pc.x, pc.y, limbIn, pc.x, pc.y, pr);
+      limbGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      limbGrad.addColorStop(0.72, 'rgba(4, 8, 16, 0.22)');
+      limbGrad.addColorStop(0.94, `rgba(${atmoRgb}, 0.22)`);
+      limbGrad.addColorStop(1, `rgba(${atmoRgb}, 0.58)`);
+      ctx.fillStyle = limbGrad;
+      ctx.beginPath();
+      ctx.arc(pc.x, pc.y, pr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    if (edgeVisible) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(${atmoRgb}, 0.62)`;
+      ctx.lineWidth = Math.max(1.5, Math.min(3.2, ts * 0.08));
+      ctx.beginPath();
+      ctx.arc(pc.x, pc.y, pr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // 1b. Base Zones Floor Overlay (translucent fill + crisp outer perimeter under buildings)
