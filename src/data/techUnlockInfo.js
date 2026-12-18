@@ -1,6 +1,6 @@
-import { ITEMS } from './items.js?v=112';
-import { BUILDINGS } from './buildings.js?v=112';
-import { RECIPES } from './recipes.js?v=112';
+import { ITEMS } from './items.js?v=116';
+import { BUILDINGS } from './buildings.js?v=116';
+import { RECIPES } from './recipes.js?v=116';
 
 const CAT_LABELS = {
   1: 'Cat. 1 Logistique',
@@ -46,7 +46,7 @@ const BUILDING_PURPOSE = {
   geothermal:  'Capte la chaleur du sous-sol sans carburant (8 MW de base) : rendement démultiplié sur les planètes chaudes et volcaniques.',
   nuclear:     'Fournit une puissance massive (26 MW) en consommant de l\'Uranium ou des Isotopes Lourds ; forte chaleur, idéal sur mondes Cryo.',
   radiator:    'Refroidit activement les machines proches (rayon 3) pour éviter la surchauffe et les pertes de rendement.',
-  silo:        'Stocke jusqu\'à 500 items en tampon local ; dès J3, peut aussi être configuré en Offre ou Demande pour les Drones Cargo.',
+  silo:        'Stocke jusqu\'à 500 items en tampon local ; peut être configuré dès le début en Offre ou Demande pour les Drones Cargo (tout comme le Hub et les Relais Orbitaux).',
   orbital_hub: 'Port spatial (7.5 MW) : charge jusqu\'à 10 Cargos Orbitaux + carburant pour expédier des lots de 25 items entre planètes (temps de trajet proportionnel à la distance) ou récolter les Géantes Gazeuses.'
 };
 
@@ -116,7 +116,7 @@ const TECH_EXTRA_UNLOCKS = {
     {
       title: 'Infrastructure Rail',
       kind: 'Jalon',
-      summary: 'Étape d\'ingénierie logistique requise pour valider la Porte 3 (Pétrochimie & Drones Cargo) qui débloque les Silos Offre/Demande.'
+      summary: 'Étape d\'ingénierie logistique requise pour valider la Porte 3 (Pétrochimie & Défense Mobile).'
     }
   ],
   s3_3: [
@@ -127,11 +127,6 @@ const TECH_EXTRA_UNLOCKS = {
     }
   ],
   j3: [
-    {
-      title: 'Silos Offre / Demande (Drones Cargo)',
-      kind: 'Mécanique',
-      summary: 'Permet de configurer tes Silos en mode Offre ou Demande : tes drones transportent automatiquement les ressources entre Silos sans tapis !'
-    },
     {
       title: 'Accès Carrefour Spatial (Ère 4)',
       kind: 'Jalon',

@@ -1,40 +1,40 @@
-import { DIR_NAME, DX, DY } from '../data/constants.js?v=112';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=112';
+import { DIR_NAME, DX, DY } from '../data/constants.js?v=116';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=116';
 import {
   BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=112';
-import { RECIPES } from '../data/recipes.js?v=112';
-import { keyXY } from '../core/math.js?v=112';
-import { State } from '../core/state.js?v=112';
-import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=112';
-import { getBody } from '../core/universeGen.js?v=112';
+} from '../data/buildings.js?v=116';
+import { RECIPES } from '../data/recipes.js?v=116';
+import { keyXY } from '../core/math.js?v=116';
+import { State } from '../core/state.js?v=116';
+import { getPlanetDayState, getHomePlanet } from '../core/planets.js?v=116';
+import { getBody } from '../core/universeGen.js?v=116';
 import {
   CARGO_FUEL_ITEMS, BATCH_CHOICES, countBusyCargos
-} from '../sim/spaceLogistics.js?v=112';
-import { Sim } from '../sim/simulation.js?v=112';
+} from '../sim/spaceLogistics.js?v=116';
+import { Sim } from '../sim/simulation.js?v=116';
 import {
   getSplitterPorts, ensureSiloLogistics, toggleSiloItem, getSiloItemLimit, setSiloItemLimit,
   getEffectiveSiloCap, setSiloMaxCap, getDroneMinBatch, setDroneMinBatch,
   ensureOrbitalLogistics, toggleOrbitalItem, getOrbitalItemLimit, setOrbitalItemLimit
-} from '../sim/entities.js?v=112';
-import { listExtractableItems } from '../sim/inventory.js?v=112';
-import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=112';
+} from '../sim/entities.js?v=116';
+import { listExtractableItems } from '../sim/inventory.js?v=116';
+import { getNodeLinkRadius, getNodeSupplyRadius, getGeothermalMult, getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=116';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate, formatNum
-} from '../sim/metrics.js?v=112';
-import { getEntityDiagnostics } from '../sim/diagnostics.js?v=112';
-import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=112';
+} from '../sim/metrics.js?v=116';
+import { getEntityDiagnostics } from '../sim/diagnostics.js?v=116';
+import { MODULE_DEFS, MODULE_IDS, getModuleSlots, getEntityModuleEffects, countBeaconTargets } from '../sim/modules.js?v=116';
 import {
   ANOMALY_DEFS, ensurePlanetAnomalies, getAnomalyActivationState, activateAnomaly
-} from '../sim/anomalies.js?v=112';
-import { getEntityMaxHp } from '../sim/raids.js?v=112';
-import { copySelectionToBlueprint } from '../sim/blueprints.js?v=112';
-import { SFX } from '../audio/sfx.js?v=112';
-import { Atlas } from '../render/atlas.js?v=112';
-import { toast, syncButtons, setCat, setTool } from './hud.js?v=112';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=112';
-import { triggerTutorial } from './tutorials.js?v=112';
-import { morphInnerHtml } from './domMorph.js?v=112';
+} from '../sim/anomalies.js?v=116';
+import { getEntityMaxHp } from '../sim/raids.js?v=116';
+import { copySelectionToBlueprint } from '../sim/blueprints.js?v=116';
+import { SFX } from '../audio/sfx.js?v=116';
+import { Atlas } from '../render/atlas.js?v=116';
+import { toast, syncButtons, setCat, setTool } from './hud.js?v=116';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=116';
+import { triggerTutorial } from './tutorials.js?v=116';
+import { morphInnerHtml } from './domMorph.js?v=116';
 
 let onHudRefresh = null;
 let onOpenCodex = null;
@@ -971,15 +971,15 @@ export function renderInspector() {
         Production Hub : ${def.genMW.toFixed(1)} MW · Liaison : ${getNodeLinkRadius('hub')} cases · Couverture : ${getNodeSupplyRadius('hub')} cases
       </div>
     </div>`;
-    if (State.unlockedTech.j3) {
+    {
       const offerOn = e.hubOffer !== false;
       html += `<div>
-        <div class="section-lbl">Logistique Drones Cargo (J3)</div>
+        <div class="section-lbl">Logistique Drones Cargo</div>
         <div class="detail-row" style="margin-bottom:5px;">
-          <span>Offre vers Silos en Demande</span>
+          <span>Offre vers Silos &amp; Relais</span>
           <button type="button" class="btn ${offerOn ? 'ok' : ''}" style="padding:2px 8px;font-size:11px;" data-action="hub-offer" data-id="${e.id}">${offerOn ? 'Actif (Offre)' : 'Désactivé'}</button>
         </div>
-        <div style="font-size:11px;color:var(--text-2);line-height:1.35;">Par défaut, le Hub sert d'Offre : tes drones cargo viennent y chercher les ressources demandées par tes Silos.</div>
+        <div style="font-size:11px;color:var(--text-2);line-height:1.35;">Par défaut, le Hub sert d'Offre : tes drones viennent y chercher les ressources demandées par tes Silos et Relais.</div>
       </div>`;
     }
     html += `<div>
@@ -1091,10 +1091,10 @@ export function renderInspector() {
       ${renderInvRows(e.inv, { entityId: e.id, pool: 'inv' })}
     </div>`;
 
-    if (State.unlockedTech.j3) {
+    {
       html += `<div class="insp-card">
         <div class="section-lbl">
-          <span>Logistique Drones (J3)</span>
+          <span>Logistique Drones (Offre / Demande)</span>
           <span class="section-hint">${offerItems.length + reqItems.length > 0 ? 'Envoi & Réception simultanés' : 'Stockage passif'}</span>
         </div>
         ${renderLogisticsSummary(e.id, {

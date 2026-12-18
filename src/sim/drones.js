@@ -1,16 +1,16 @@
-import { BUILDINGS } from '../data/buildings.js?v=112';
-import { State } from '../core/state.js?v=112';
+import { BUILDINGS } from '../data/buildings.js?v=116';
+import { State } from '../core/state.js?v=116';
 import {
   getHub, createEntity, removeEntity, cancelGhost,
   ensureSiloLogistics, getSiloItemLimit, getEffectiveSiloCap, getDroneMinBatch,
   ensureOrbitalLogistics, getOrbitalItemLimit
-} from './entities.js?v=112';
+} from './entities.js?v=116';
 import {
   addInv, subInv, countInv, getSiloCap,
   planBuildPickups, findNearestDeposit
-} from './inventory.js?v=112';
-import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=112';
-import { SFX } from '../audio/sfx.js?v=112';
+} from './inventory.js?v=116';
+import { createSorter, removeSorter, removeSortersAttachedToEntity } from './sorters.js?v=116';
+import { SFX } from '../audio/sfx.js?v=116';
 
 export function spawnDrones() {
   const hub = getHub();
@@ -128,7 +128,7 @@ export function updateDrones(dt) {
           }
         }
       }
-      if (!task && State.unlockedTech.j3) {
+      if (!task) {
         const siloCap = getSiloCap();
         const relayCap = BUILDINGS.orbital_hub?.capacity || 250;
         const carryMax = State.turboDrones ? 10 : 5;

@@ -1,30 +1,30 @@
-import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=112';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=112';
+import { TILE, WORLD_R, DX, DY } from '../data/constants.js?v=116';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=116';
 import {
   BUILDINGS, isBeltType, isWallType, isSorterType, isMinerType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=112';
-import { keyXY } from '../core/math.js?v=112';
-import { State } from '../core/state.js?v=112';
-import { getPlanetDayState } from '../core/planets.js?v=112';
-import { Sim } from '../sim/simulation.js?v=112';
-import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=112';
-import { getGeothermalMult } from '../sim/powerGrid.js?v=112';
+} from '../data/buildings.js?v=116';
+import { keyXY } from '../core/math.js?v=116';
+import { State } from '../core/state.js?v=116';
+import { getPlanetDayState } from '../core/planets.js?v=116';
+import { Sim } from '../sim/simulation.js?v=116';
+import { getSplitterPorts, isInPlaceUpgrade } from '../sim/entities.js?v=116';
+import { getGeothermalMult } from '../sim/powerGrid.js?v=116';
 import {
   getBeltRate, getSorterRate, getMinerRate, getCrafterRates, formatRate
-} from '../sim/metrics.js?v=112';
+} from '../sim/metrics.js?v=116';
 import {
   getEntityDiagnostics, isFootprintCoveredByPower
-} from '../sim/diagnostics.js?v=112';
-import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=112';
-import { computeBeltPath } from '../sim/beltPath.js?v=112';
+} from '../sim/diagnostics.js?v=116';
+import { copySelectionToBlueprint, pasteBlueprintAt } from '../sim/blueprints.js?v=116';
+import { computeBeltPath } from '../sim/beltPath.js?v=116';
 import {
   undoAction, redoAction, recordHistoryOp, captureEntityBpMeta, beginUndoBatch, endUndoBatch
-} from '../sim/history.js?v=112';
-import { findAnomalyAt } from '../sim/anomalies.js?v=112';
-import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=112';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=112';
-import { SFX } from '../audio/sfx.js?v=112';
-import { canvas, miniCanvas, Cam } from '../render/camera.js?v=112';
+} from '../sim/history.js?v=116';
+import { findAnomalyAt } from '../sim/anomalies.js?v=116';
+import { paintZoneTile, eraseZoneTile, paintZoneRect } from '../sim/zones.js?v=116';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=116';
+import { SFX } from '../audio/sfx.js?v=116';
+import { canvas, miniCanvas, Cam } from '../render/camera.js?v=116';
 
 export const Input = {
   keys: new Set(),

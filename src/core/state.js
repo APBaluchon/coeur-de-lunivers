@@ -1,4 +1,4 @@
-import { WORLD_R, AMBIENT_TEMP } from '../data/constants.js?v=112';
+import { WORLD_R, AMBIENT_TEMP } from '../data/constants.js?v=116';
 
 export const DIFFICULTY_PRESETS = {
   relaxed: {

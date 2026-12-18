@@ -1,12 +1,12 @@
-import { ITEMS, isLiquidResource } from '../data/items.js?v=112';
-import { BUILDINGS, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=112';
-import { RECIPES } from '../data/recipes.js?v=112';
-import { keyXY } from '../core/math.js?v=112';
-import { State } from '../core/state.js?v=112';
-import { getPlanetDayState } from '../core/planets.js?v=112';
-import { getNodeSupplyRadius, getGeothermalMult } from './powerGrid.js?v=112';
-import { countInv, getMissingCost, findNearestStorageWith } from './inventory.js?v=112';
-import { getPlanetAnomalyBonuses } from './anomalies.js?v=112';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=116';
+import { BUILDINGS, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=116';
+import { RECIPES } from '../data/recipes.js?v=116';
+import { keyXY } from '../core/math.js?v=116';
+import { State } from '../core/state.js?v=116';
+import { getPlanetDayState } from '../core/planets.js?v=116';
+import { getNodeSupplyRadius, getGeothermalMult } from './powerGrid.js?v=116';
+import { countInv, getMissingCost, findNearestStorageWith } from './inventory.js?v=116';
+import { getPlanetAnomalyBonuses } from './anomalies.js?v=116';
 
 /**
  * Checks whether a footprint (tx, ty, size) is covered by any currently powered power node.

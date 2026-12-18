@@ -1,10 +1,10 @@
-import { State, DIFFICULTY_PRESETS } from '../core/state.js?v=112';
-import { generateWorld } from '../core/worldGen.js?v=112';
-import { SaveSys } from '../core/saveSystem.js?v=112';
-import { getActivePlanet } from '../core/planets.js?v=112';
-import { Cam } from '../render/camera.js?v=112';
-import { SFX } from '../audio/sfx.js?v=112';
-import { toast } from './hud.js?v=112';
+import { State, DIFFICULTY_PRESETS } from '../core/state.js?v=116';
+import { generateWorld } from '../core/worldGen.js?v=116';
+import { SaveSys } from '../core/saveSystem.js?v=116';
+import { getActivePlanet } from '../core/planets.js?v=116';
+import { Cam } from '../render/camera.js?v=116';
+import { SFX } from '../audio/sfx.js?v=116';
+import { toast } from './hud.js?v=116';
 
 export function initStartMenu({ hasSave = false, onResume = null, onNewGame = null } = {}) {
   const screen = document.getElementById('start-screen');

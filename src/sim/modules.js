@@ -1,5 +1,5 @@
-import { BUILDINGS, isCrafterType, isExtractorType } from '../data/buildings.js?v=112';
-import { State } from '../core/state.js?v=112';
+import { BUILDINGS, isCrafterType, isExtractorType } from '../data/buildings.js?v=116';
+import { State } from '../core/state.js?v=116';
 
 export const MODULE_DEFS = {
   mod_speed: {

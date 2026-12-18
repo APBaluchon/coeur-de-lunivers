@@ -5,10 +5,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>DysonIO</title>
-  <link rel="stylesheet" href="styles/base.css?v=112" />
-  <link rel="stylesheet" href="styles/hud.css?v=112" />
-  <link rel="stylesheet" href="styles/inspector.css?v=112" />
-  <link rel="stylesheet" href="styles/modals.css?v=112" />
+  <link rel="stylesheet" href="styles/base.css?v=116" />
+  <link rel="stylesheet" href="styles/hud.css?v=116" />
+  <link rel="stylesheet" href="styles/inspector.css?v=116" />
+  <link rel="stylesheet" href="styles/modals.css?v=116" />
 </head>
 
 <body>
@@ -274,7 +274,10 @@
       </div>
       <div class="modal-main">
         <div id="tech-viewport">
+          <div id="tech-route-bar"></div>
+          <div id="tech-route-banner"></div>
           <div id="tech-stage">
+            <div id="tech-lanes"></div>
             <svg id="tech-svg"></svg>
             <div id="tech-nodes"></div>
           </div>
@@ -456,7 +459,7 @@
   <!-- Floating Item Tooltip -->
   <div id="item-tooltip" class="panel" style="display:none;"></div>
 
-  <script type="module" src="src/main.js?v=112"></script>
+  <script type="module" src="src/main.js?v=116"></script>
 </body>
 
 </html>

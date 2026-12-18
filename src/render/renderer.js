@@ -1,26 +1,26 @@
-import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=112';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=112';
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=116';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=116';
 import {
   BUILDINGS, getFamily, isBeltType, isWallType, isSorterType, isMinerType
-} from '../data/buildings.js?v=112';
-import { RECIPES } from '../data/recipes.js?v=112';
-import { BIOMES } from '../data/universe.js?v=112';
-import { keyXY, heatIdx } from '../core/math.js?v=112';
-import { State } from '../core/state.js?v=112';
-import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=112';
-import { Sim } from '../sim/simulation.js?v=112';
-import { getSplitterPorts } from '../sim/entities.js?v=112';
-import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=112';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=112';
-import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=112';
-import { previewBlueprintAt } from '../sim/blueprints.js?v=112';
-import { computeBeltPath } from '../sim/beltPath.js?v=112';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=112';
-import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=112';
-import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=112';
-import { ensurePlanetRaidState, getEntityMaxHp, getMilitaryMults } from '../sim/raids.js?v=112';
-import { Atlas } from './atlas.js?v=112';
-import { canvas, ctx, Cam } from './camera.js?v=112';
+} from '../data/buildings.js?v=116';
+import { RECIPES } from '../data/recipes.js?v=116';
+import { BIOMES } from '../data/universe.js?v=116';
+import { keyXY, heatIdx } from '../core/math.js?v=116';
+import { State } from '../core/state.js?v=116';
+import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=116';
+import { Sim } from '../sim/simulation.js?v=116';
+import { getSplitterPorts } from '../sim/entities.js?v=116';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=116';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=116';
+import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=116';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=116';
+import { computeBeltPath } from '../sim/beltPath.js?v=116';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=116';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=116';
+import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=116';
+import { ensurePlanetRaidState, getEntityMaxHp, getMilitaryMults } from '../sim/raids.js?v=116';
+import { Atlas } from './atlas.js?v=116';
+import { canvas, ctx, Cam } from './camera.js?v=116';
 
 const BUILDING_PALETTE = {
   hub:       ['#363d4a', '#7cd2f5', '#1d222b'],
@@ -1785,22 +1785,29 @@ export const Render = {
         const wx = tx + ent.size / 2;
         const wy = ty + ent.size / 2;
         const myLinkR = getNodeLinkRadius(ent.type);
-        ctx.save();
-        ctx.setLineDash([5, 4]);
+        let bestOther = null;
+        let bestDist = Infinity;
         for (const other of State.entities.values()) {
           if (other.id === ent.id) continue;
           const rOther = getNodeLinkRadius(other.type);
           if (!rOther) continue;
           const ex = other.x + other.size / 2;
           const ey = other.y + other.size / 2;
-          if (Math.hypot(wx - ex, wy - ey) <= Math.max(myLinkR, rOther)) {
-            const ep = Cam.w2s(ex, ey);
-            ctx.strokeStyle = other.powered ? 'rgba(95, 168, 118, 0.9)' : 'rgba(180, 184, 194, 0.5)';
-            ctx.lineWidth = other.powered ? 2 : 1.2;
-            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ep.x, ep.y); ctx.stroke();
+          const d = Math.hypot(wx - ex, wy - ey);
+          if (d <= Math.max(myLinkR, rOther) && d < bestDist) {
+            bestDist = d;
+            bestOther = { ent: other, ex, ey };
           }
         }
-        ctx.restore();
+        if (bestOther) {
+          ctx.save();
+          ctx.setLineDash([5, 4]);
+          const ep = Cam.w2s(bestOther.ex, bestOther.ey);
+          ctx.strokeStyle = bestOther.ent.powered ? 'rgba(95, 168, 118, 0.9)' : 'rgba(180, 184, 194, 0.5)';
+          ctx.lineWidth = bestOther.ent.powered ? 2 : 1.2;
+          ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(ep.x, ep.y); ctx.stroke();
+          ctx.restore();
+        }
         if (def.supplyR) {
           const sr = getNodeSupplyRadius(ent.type) * ts;
           ctx.fillStyle = 'rgba(212, 162, 76, 0.12)';
@@ -1907,27 +1914,36 @@ export const Render = {
       const myLinkR = getNodeLinkRadius(State.tool);
       let linksToLive = false;
 
-      // Preview cable links to nearby power nodes
-      ctx.save();
-      ctx.setLineDash([5, 4]);
+      // Preview single cable link to the closest reachable power node
+      let bestNode = null;
+      let bestDist = Infinity;
       for (const e of State.entities.values()) {
         const rOther = getNodeLinkRadius(e.type);
         if (!rOther) continue;
         const ex = e.x + e.size / 2;
         const ey = e.y + e.size / 2;
-        if (Math.hypot(wx - ex, wy - ey) <= Math.max(myLinkR, rOther)) {
-          const ep = Cam.w2s(ex, ey);
-          const live = e.powered;
-          if (live) linksToLive = true;
-          ctx.strokeStyle = live ? 'rgba(95, 168, 118, 0.95)' : 'rgba(180, 184, 194, 0.55)';
-          ctx.lineWidth = live ? 2 : 1.2;
-          ctx.beginPath();
-          ctx.moveTo(cx, cy);
-          ctx.lineTo(ep.x, ep.y);
-          ctx.stroke();
+        const d = Math.hypot(wx - ex, wy - ey);
+        if (d <= Math.max(myLinkR, rOther)) {
+          if (e.powered) linksToLive = true;
+          if (d < bestDist) {
+            bestDist = d;
+            bestNode = { ent: e, ex, ey };
+          }
         }
       }
-      ctx.restore();
+      if (bestNode) {
+        ctx.save();
+        ctx.setLineDash([5, 4]);
+        const ep = Cam.w2s(bestNode.ex, bestNode.ey);
+        const live = bestNode.ent.powered;
+        ctx.strokeStyle = live ? 'rgba(95, 168, 118, 0.95)' : 'rgba(180, 184, 194, 0.55)';
+        ctx.lineWidth = live ? 2 : 1.2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(ep.x, ep.y);
+        ctx.stroke();
+        ctx.restore();
+      }
 
       if (def.supplyR) {
         const sr = getNodeSupplyRadius(State.tool) * ts;

@@ -1,13 +1,13 @@
-import { FIXED_DT } from '../data/constants.js?v=112';
-import { BUILDINGS } from '../data/buildings.js?v=112';
-import { getSystem } from '../core/universeGen.js?v=112';
-import { getPlanetDayState } from '../core/planets.js?v=112';
-import { State } from '../core/state.js?v=112';
-import { subInv } from './inventory.js?v=112';
-import { recordCons } from './prodStats.js?v=112';
-import { getEntityModuleEffects } from './modules.js?v=112';
-import { getPlanetAnomalyBonuses } from './anomalies.js?v=112';
-import { getMegaProjectBonuses } from './megaprojects.js?v=112';
+import { FIXED_DT } from '../data/constants.js?v=116';
+import { BUILDINGS } from '../data/buildings.js?v=116';
+import { getSystem } from '../core/universeGen.js?v=116';
+import { getPlanetDayState } from '../core/planets.js?v=116';
+import { State } from '../core/state.js?v=116';
+import { subInv } from './inventory.js?v=116';
+import { recordCons } from './prodStats.js?v=116';
+import { getEntityModuleEffects } from './modules.js?v=116';
+import { getPlanetAnomalyBonuses } from './anomalies.js?v=116';
+import { getMegaProjectBonuses } from './megaprojects.js?v=116';
 
 export function getGeothermalMult(ambientTemp = 20) {
   return +Math.max(0.15, (ambientTemp + 30) / 50).toFixed(2);
@@ -95,10 +95,11 @@ export function updatePowerGrid(dt, planetMeta = null) {
       const bx = b.x + b.size / 2;
       const by = b.y + b.size / 2;
       const rB = getNodeLinkRadius(b.type);
-      if (Math.hypot(ax - bx, ay - by) <= Math.max(rA, rB)) {
+      const d = Math.hypot(ax - bx, ay - by);
+      if (d <= Math.max(rA, rB)) {
         adj.get(a.id).push(b.id);
         adj.get(b.id).push(a.id);
-        rawLinks.push({ a, b, ax, ay, bx, by });
+        rawLinks.push({ a, b, ax, ay, bx, by, d });
       }
     }
   }
@@ -263,13 +264,43 @@ export function updatePowerGrid(dt, planetMeta = null) {
     }
   }
 
-  State.pylonLinks = rawLinks.map(l => ({
-    ax: l.ax,
-    ay: l.ay,
-    bx: l.bx,
-    by: l.by,
-    powered: activeNodes.has(l.a.id) && activeNodes.has(l.b.id)
-  }));
+  // Build clean visual cables via Minimum Spanning Forest (each building connects to its closest neighbor, no spiderweb)
+  rawLinks.sort((u, v) => {
+    const dd = u.d - v.d;
+    if (Math.abs(dd) > 1e-4) return dd;
+    const uMin = Math.min(u.a.id, u.b.id), vMin = Math.min(v.a.id, v.b.id);
+    if (uMin !== vMin) return uMin - vMin;
+    return Math.max(u.a.id, u.b.id) - Math.max(v.a.id, v.b.id);
+  });
+  const parent = new Map();
+  for (const n of nodes) parent.set(n.id, n.id);
+  const findRoot = id => {
+    let r = id;
+    while (parent.get(r) !== r) r = parent.get(r);
+    let cur = id;
+    while (cur !== r) {
+      const nxt = parent.get(cur);
+      parent.set(cur, r);
+      cur = nxt;
+    }
+    return r;
+  };
+  const visualLinks = [];
+  for (const l of rawLinks) {
+    const ra = findRoot(l.a.id);
+    const rb = findRoot(l.b.id);
+    if (ra !== rb) {
+      parent.set(ra, rb);
+      visualLinks.push({
+        ax: l.ax,
+        ay: l.ay,
+        bx: l.bx,
+        by: l.by,
+        powered: activeNodes.has(l.a.id) && activeNodes.has(l.b.id)
+      });
+    }
+  }
+  State.pylonLinks = visualLinks;
 
   // Mark buildings whose footprint touches any active node's supply radius
   let demandMW = 0;

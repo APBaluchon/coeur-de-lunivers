@@ -174,11 +174,11 @@ export const TUTORIALS = [
     id: 'tut_silo',
     cat: 'logistique',
     title: 'Silos Locaux & Drones Cargo',
-    summary: 'Stocke des réserves locales près de tes lignes et active la livraison par Drones Cargo dès J3.',
+    summary: 'Stocke des réserves locales près de tes lignes et profite de la livraison par Drones Cargo (Offre / Demande) dès le début.',
     tips: [
       '<b>Jalons & Recherches</b> : par défaut, <b>seuls les Hubs</b> comptent pour valider les jalons, technologies et améliorations. Débloque <b>Synchro Silos</b> (<i>Améliorations [T] → Chantier & Silos Niv. 3</i>) pour que tes Silos soient aussi comptabilisés !',
       '<b>Relais chantier</b> : les drones puisent directement dans le Silo le plus proche pour construire sans retourner au Hub.',
-      '<b>Drones Cargo (dès J3)</b> : passe un Silo en mode <b>Offre</b> et un autre en mode <b>Demande</b> (avec la ressource voulue) pour que tes drones livrent automatiquement d\'un bout à l\'autre de la planète !',
+      '<b>Drones Cargo (actif par défaut)</b> : passe un Silo, un Hub ou un Relais Orbital en mode <b>Offre</b> et un autre en mode <b>Demande</b> (avec la ressource voulue) pour que tes drones livrent automatiquement d\'un bout à l\'autre de la planète !',
       '<b>Capacité</b> : augmente la taille des Silos dans l\'onglet <b>Améliorations</b>.'
     ],
     keys: ['4. Stockage']

@@ -1,10 +1,10 @@
-import { State } from '../core/state.js?v=112';
+import { State } from '../core/state.js?v=116';
 import {
   ZONE_PALETTE, ensureZones, getZoneById,
   createZone, deleteZone, renameZone, recolorZone, getZoneCentroid
-} from '../sim/zones.js?v=112';
-import { SFX } from '../audio/sfx.js?v=112';
-import { morphInnerHtml } from './domMorph.js?v=112';
+} from '../sim/zones.js?v=116';
+import { SFX } from '../audio/sfx.js?v=116';
+import { morphInnerHtml } from './domMorph.js?v=116';
 
 let callbacks = {
   onJump: null,

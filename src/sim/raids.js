@@ -1,11 +1,11 @@
-import { WORLD_R } from '../data/constants.js?v=112';
-import { ITEMS } from '../data/items.js?v=112';
-import { BUILDINGS, isBeltType } from '../data/buildings.js?v=112';
-import { State } from '../core/state.js?v=112';
-import { getActivePlanet } from '../core/planets.js?v=112';
-import { getHub, getAt, removeEntity, placeGhost } from './entities.js?v=112';
-import { addInv, subInv } from './inventory.js?v=112';
-import { captureEntityBpMeta } from './history.js?v=112';
+import { WORLD_R } from '../data/constants.js?v=116';
+import { ITEMS } from '../data/items.js?v=116';
+import { BUILDINGS, isBeltType } from '../data/buildings.js?v=116';
+import { State } from '../core/state.js?v=116';
+import { getActivePlanet } from '../core/planets.js?v=116';
+import { getHub, getAt, removeEntity, placeGhost } from './entities.js?v=116';
+import { addInv, subInv } from './inventory.js?v=116';
+import { captureEntityBpMeta } from './history.js?v=116';
 
 export const FLANK_NAMES = ['Nord', 'Est', 'Sud', 'Ouest'];
 
@@ -202,7 +202,7 @@ export function ensurePlanetRaidState(planet = getActivePlanet()) {
 
 export function computePlanetThreatLevel(planet = getActivePlanet()) {
   const raidsEnabled = isRaidsEnabled();
-  const gates = ['j1', 'j2', 'j3', 'j4', 'j5', 'j6a', 'j6b', 'j7', 'j8'];
+  const gates = ['j1', 'j2', 'j3', 'j4', 'j5a', 'j5b', 'j6a', 'j6b', 'j7', 'j8'];
   let gateCount = 0;
   for (const g of gates) if (State.unlockedTech?.[g]) gateCount++;
   const totalTechs = Object.keys(State.unlockedTech || {}).length;
