@@ -1,16 +1,17 @@
-import { FIXED_DT } from './data/constants.js?v=111';
-import { ITEMS } from './data/items.js?v=111';
-import { State } from './core/state.js?v=111';
-import { generateWorld } from './core/worldGen.js?v=111';
-import { SaveSys } from './core/saveSystem.js?v=111';
-import { Sim } from './sim/simulation.js?v=111';
-import { SFX } from './audio/sfx.js?v=111';
-import { Atlas } from './render/atlas.js?v=111';
-import { initViewport, Cam } from './render/camera.js?v=111';
-import { Render } from './render/renderer.js?v=111';
-import { drawMinimap } from './render/minimap.js?v=111';
-import { Input } from './input/inputHandler.js?v=111';
-import { UI } from './ui/index.js?v=111';
+import { FIXED_DT } from './data/constants.js?v=112';
+import { ITEMS } from './data/items.js?v=112';
+import { State } from './core/state.js?v=112';
+import { generateWorld } from './core/worldGen.js?v=112';
+import { SaveSys } from './core/saveSystem.js?v=112';
+import { Sim } from './sim/simulation.js?v=112';
+import { SFX } from './audio/sfx.js?v=112';
+import { Atlas } from './render/atlas.js?v=112';
+import { initViewport, Cam } from './render/camera.js?v=112';
+import { Render } from './render/renderer.js?v=112';
+import { drawMinimap } from './render/minimap.js?v=112';
+import { Input } from './input/inputHandler.js?v=112';
+import { UI } from './ui/index.js?v=112';
+import { initStartMenu } from './ui/startMenu.js?v=112';
 
 // Expose UI for debugging / console inspection
 window.UI = UI;
@@ -33,7 +34,8 @@ Sim.setOnWeatherChange((planet, w) => {
 });
 
 SaveSys.bindCamera(Cam);
-const isFreshGame = !SaveSys.load();
+const hasExistingSave = SaveSys.load();
+const isFreshGame = !hasExistingSave;
 if (isFreshGame) {
   generateWorld(73319);
 }
@@ -41,7 +43,21 @@ if (isFreshGame) {
 Input.init(UI);
 UI.init({ freshGame: isFreshGame });
 UI.updateHUD();
-if (isFreshGame) SaveSys.save();
+
+initStartMenu({
+  hasSave: hasExistingSave,
+  onResume: () => {
+    UI.renderDock();
+    UI.syncButtons();
+    UI.updateHUD();
+  },
+  onNewGame: () => {
+    UI.closeInspector();
+    UI.renderDock();
+    UI.syncButtons();
+    UI.updateHUD();
+  }
+});
 
 // Persist immediately on reload / tab close / background switch so active planet & latest edits are never lost
 window.addEventListener('beforeunload', () => SaveSys.save());
@@ -64,7 +80,7 @@ function loop(now) {
   Input.updateCam(dt);
 
   const speed = State.simSpeed ?? 1;
-  if (speed > 0) {
+  if (speed > 0 && !State.startMenuOpen) {
     acc += dt * speed;
     let steps = 0;
     while (acc >= FIXED_DT && steps < 8) {

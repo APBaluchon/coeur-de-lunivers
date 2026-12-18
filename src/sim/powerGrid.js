@@ -1,13 +1,13 @@
-import { FIXED_DT } from '../data/constants.js?v=111';
-import { BUILDINGS } from '../data/buildings.js?v=111';
-import { getSystem } from '../core/universeGen.js?v=111';
-import { getPlanetDayState } from '../core/planets.js?v=111';
-import { State } from '../core/state.js?v=111';
-import { subInv } from './inventory.js?v=111';
-import { recordCons } from './prodStats.js?v=111';
-import { getEntityModuleEffects } from './modules.js?v=111';
-import { getPlanetAnomalyBonuses } from './anomalies.js?v=111';
-import { getMegaProjectBonuses } from './megaprojects.js?v=111';
+import { FIXED_DT } from '../data/constants.js?v=112';
+import { BUILDINGS } from '../data/buildings.js?v=112';
+import { getSystem } from '../core/universeGen.js?v=112';
+import { getPlanetDayState } from '../core/planets.js?v=112';
+import { State } from '../core/state.js?v=112';
+import { subInv } from './inventory.js?v=112';
+import { recordCons } from './prodStats.js?v=112';
+import { getEntityModuleEffects } from './modules.js?v=112';
+import { getPlanetAnomalyBonuses } from './anomalies.js?v=112';
+import { getMegaProjectBonuses } from './megaprojects.js?v=112';
 
 export function getGeothermalMult(ambientTemp = 20) {
   return +Math.max(0.15, (ambientTemp + 30) / 50).toFixed(2);

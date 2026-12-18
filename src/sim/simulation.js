@@ -1,45 +1,45 @@
-import { AMBIENT_TEMP, DX, DY, FIXED_DT } from '../data/constants.js?v=111';
-import { isLiquidResource } from '../data/items.js?v=111';
+import { AMBIENT_TEMP, DX, DY, FIXED_DT } from '../data/constants.js?v=112';
+import { isLiquidResource } from '../data/items.js?v=112';
 import {
   BUILDINGS, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType
-} from '../data/buildings.js?v=111';
-import { RECIPES } from '../data/recipes.js?v=111';
-import { keyXY, heatIdx } from '../core/math.js?v=111';
-import { State } from '../core/state.js?v=111';
+} from '../data/buildings.js?v=112';
+import { RECIPES } from '../data/recipes.js?v=112';
+import { keyXY, heatIdx } from '../core/math.js?v=112';
+import { State } from '../core/state.js?v=112';
 import {
   getHub, createEntity, removeEntity, getAt,
   canPlace, canMoveEntityTo, moveEntity, placeGhost, cancelGhost, setOnEntityRemoved, getSplitterPorts
-} from './entities.js?v=111';
+} from './entities.js?v=112';
 import {
   countInv, addInv, subInv, getSiloCap, getMissingCost,
   planBuildPickups, findNearestStorageWith, findNearestDeposit,
   canInsert, insert, extract, listExtractableItems
-} from './inventory.js?v=111';
-import { updatePowerGrid } from './powerGrid.js?v=111';
-import { getThermalEff, applyRadiatorCooling, emitHeat, diffuseHeatGrid } from './thermal.js?v=111';
-import { spawnDrones, updateDrones, abortDrone } from './drones.js?v=111';
+} from './inventory.js?v=112';
+import { updatePowerGrid } from './powerGrid.js?v=112';
+import { getThermalEff, applyRadiatorCooling, emitHeat, diffuseHeatGrid } from './thermal.js?v=112';
+import { spawnDrones, updateDrones, abortDrone } from './drones.js?v=112';
 import {
   handMine, canHandCraft, handCraft,
   takeToHub, getBeltLaneInfo, getBeltCurveIncomingDir, canBeltFlowInto, collectBeltLineEntities,
   deconLine, cancelConnectedBeltGhosts, reverseBeltLine, upgradeBeltLine, emptyBeltLineToHub
-} from './manual.js?v=111';
+} from './manual.js?v=112';
 import {
   isSorterEndpoint, validateSorterSpan, snapSorterEndpoints, getSorterEndpointAt,
   createSorter, removeSorter, moveSorter,
   placeSorterGhost, findSorterAtWorldPos, findSorterGhostAtWorldPos,
   reverseSorter, updateSorters
-} from './sorters.js?v=111';
-import { updateSpaceLogistics } from './spaceLogistics.js?v=111';
-import { updateContracts } from './contracts.js?v=111';
-import { getPlanetAnomalyBonuses } from './anomalies.js?v=111';
-import { getMegaProjectBonuses } from './megaprojects.js?v=111';
-import { updatePlanetRaids } from './raids.js?v=111';
+} from './sorters.js?v=112';
+import { updateSpaceLogistics } from './spaceLogistics.js?v=112';
+import { updateContracts } from './contracts.js?v=112';
+import { getPlanetAnomalyBonuses } from './anomalies.js?v=112';
+import { getMegaProjectBonuses } from './megaprojects.js?v=112';
+import { updatePlanetRaids } from './raids.js?v=112';
 import {
   getActivePlanet, bindPlanetToState, syncStateBackToPlanet, getPlanetDayState
-} from '../core/planets.js?v=111';
-import { stepPlanetWeather } from '../core/weather.js?v=111';
-import { stepProdStats, recordProd, recordCons } from './prodStats.js?v=111';
-import { getEntityModuleEffects } from './modules.js?v=111';
+} from '../core/planets.js?v=112';
+import { stepPlanetWeather } from '../core/weather.js?v=112';
+import { stepProdStats, recordProd, recordCons } from './prodStats.js?v=112';
+import { getEntityModuleEffects } from './modules.js?v=112';
 
 let onWeatherChangeHandler = null;
 export function setOnWeatherChange(fn) {

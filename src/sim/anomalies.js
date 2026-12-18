@@ -1,9 +1,9 @@
-import { ITEMS } from '../data/items.js?v=111';
-import { State } from '../core/state.js?v=111';
-import { getActivePlanet } from '../core/planets.js?v=111';
-import { isFootprintCoveredByPower } from './diagnostics.js?v=111';
-import { subInv } from './inventory.js?v=111';
-import { spawnDrones } from './drones.js?v=111';
+import { ITEMS } from '../data/items.js?v=112';
+import { State } from '../core/state.js?v=112';
+import { getActivePlanet } from '../core/planets.js?v=112';
+import { isFootprintCoveredByPower } from './diagnostics.js?v=112';
+import { subInv } from './inventory.js?v=112';
+import { spawnDrones } from './drones.js?v=112';
 
 export const ANOMALY_DEFS = {
   void_gen: {

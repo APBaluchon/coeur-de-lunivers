@@ -1,22 +1,22 @@
-import { ITEMS } from '../data/items.js?v=111';
-import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=111';
-import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=111';
-import { TECH_TREE } from '../data/techTree.js?v=111';
-import { State } from '../core/state.js?v=111';
+import { ITEMS } from '../data/items.js?v=112';
+import { renderItemIcon, renderItemBadge } from './itemIcon.js?v=112';
+import { BIOMES, DYSON_NODE_COST } from '../data/universe.js?v=112';
+import { TECH_TREE } from '../data/techTree.js?v=112';
+import { State } from '../core/state.js?v=112';
 import {
   getUniverse, getGalaxy, getSystem, getBody,
   getAllGalaxies, getGalaxySystems, getSystemBodies
-} from '../core/universeGen.js?v=111';
-import { SaveSys } from '../core/saveSystem.js?v=111';
+} from '../core/universeGen.js?v=112';
+import { SaveSys } from '../core/saveSystem.js?v=112';
 import {
   switchPlanet, colonizePlanet, deployGasCollector, launchDysonNode, discoverNewGalaxy,
   isGalaxyUnlocked, isSystemUnlocked, isBodyUnlocked, canBuildDysonOn, getSystemDysonMW,
   getGlobalHubCount, canAffordGlobal, formatDayLength, getMilestoneScopeLabel,
   hasSpaceMapUnlocked, hasGalaxyMapUnlocked, hasUniverseMapUnlocked
-} from '../core/planets.js?v=111';
-import { getSpaceRouteSummaries } from '../sim/spaceLogistics.js?v=111';
-import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=111';
-import { Cam } from '../render/camera.js?v=111';
+} from '../core/planets.js?v=112';
+import { getSpaceRouteSummaries } from '../sim/spaceLogistics.js?v=112';
+import { getSystemDysonReceiverStats } from '../sim/powerGrid.js?v=112';
+import { Cam } from '../render/camera.js?v=112';
 
 const SpaceMapState = {
   mode: 'system', // 'system' | 'galaxy' | 'universe'

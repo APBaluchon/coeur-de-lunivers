@@ -1,13 +1,13 @@
-import { AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=111';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=111';
-import { BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=111';
-import { RECIPES } from '../data/recipes.js?v=111';
-import { keyXY } from '../core/math.js?v=111';
-import { State } from '../core/state.js?v=111';
-import { getAt, ensureOrbitalLogistics } from './entities.js?v=111';
-import { canInsert, insert, extract, listExtractableItems } from './inventory.js?v=111';
-import { collectBeltLineEntities } from './manual.js?v=111';
-import { recordHistoryOp } from './history.js?v=111';
+import { AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=112';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=112';
+import { BUILDINGS, getFamily, isBeltType, isSorterType, isPumpType, isExtractorType, isCrafterType } from '../data/buildings.js?v=112';
+import { RECIPES } from '../data/recipes.js?v=112';
+import { keyXY } from '../core/math.js?v=112';
+import { State } from '../core/state.js?v=112';
+import { getAt, ensureOrbitalLogistics } from './entities.js?v=112';
+import { canInsert, insert, extract, listExtractableItems } from './inventory.js?v=112';
+import { collectBeltLineEntities } from './manual.js?v=112';
+import { recordHistoryOp } from './history.js?v=112';
 
 export const MAX_SORTER_LEN = 3;
 

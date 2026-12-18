@@ -1,14 +1,14 @@
-import { ITEMS } from '../data/items.js?v=111';
-import { BUILDINGS, isCrafterType, isBeltType } from '../data/buildings.js?v=111';
-import { RECIPES } from '../data/recipes.js?v=111';
-import { State } from '../core/state.js?v=111';
-import { ensureZones, getZoneCentroid } from '../sim/zones.js?v=111';
-import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=111';
-import { getEntityBottleneckStatus } from '../sim/diagnostics.js?v=111';
-import { Cam } from '../render/camera.js?v=111';
-import { closeModals, toast } from './hud.js?v=111';
-import { renderInspector } from './inspector.js?v=111';
-import { SFX } from '../audio/sfx.js?v=111';
+import { ITEMS } from '../data/items.js?v=112';
+import { BUILDINGS, isCrafterType, isBeltType } from '../data/buildings.js?v=112';
+import { RECIPES } from '../data/recipes.js?v=112';
+import { State } from '../core/state.js?v=112';
+import { ensureZones, getZoneCentroid } from '../sim/zones.js?v=112';
+import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=112';
+import { getEntityBottleneckStatus } from '../sim/diagnostics.js?v=112';
+import { Cam } from '../render/camera.js?v=112';
+import { closeModals, toast } from './hud.js?v=112';
+import { renderInspector } from './inspector.js?v=112';
+import { SFX } from '../audio/sfx.js?v=112';
 
 function norm(s) {
   return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');

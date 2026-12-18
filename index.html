@@ -5,10 +5,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>DysonIO</title>
-  <link rel="stylesheet" href="styles/base.css?v=111" />
-  <link rel="stylesheet" href="styles/hud.css?v=111" />
-  <link rel="stylesheet" href="styles/inspector.css?v=111" />
-  <link rel="stylesheet" href="styles/modals.css?v=111" />
+  <link rel="stylesheet" href="styles/base.css?v=112" />
+  <link rel="stylesheet" href="styles/hud.css?v=112" />
+  <link rel="stylesheet" href="styles/inspector.css?v=112" />
+  <link rel="stylesheet" href="styles/modals.css?v=112" />
 </head>
 
 <body>
@@ -215,7 +215,6 @@
           <button type="button" class="btn hud-drop-item" id="btn-music" title="Activer / Couper la musique d'ambiance">Musique</button>
           <button type="button" class="btn hud-drop-item" id="btn-sfx" title="Activer / Couper les effets sonores">Son</button>
           <div class="hud-drop-sep"></div>
-          <button type="button" class="btn hud-drop-item" id="btn-trigger-raid" title="Déclencher immédiatement une vague de raid sur cette planète"><span>Lancer un Raid</span><span class="hud-drop-key" style="color:var(--crit);">!</span></button>
           <button type="button" class="btn hud-drop-item" id="btn-save" title="Sauvegarder, Graine & Nouvelle Partie"><span>Sauvegarde / Partie</span><span class="hud-drop-key">JSON</span></button>
         </div>
       </div>
@@ -405,10 +404,59 @@
     </div>
   </div>
 
+  <!-- Start / New Game Configuration Screen -->
+  <div id="start-screen" class="start-screen">
+    <div class="start-card panel">
+      <div class="start-brand">
+        <div class="start-kicker">AUTOMATISATION INDUSTRIELLE &amp; LOGISTIQUE GALACTIQUE</div>
+        <h1 class="start-title">Cœur de l'Univers</h1>
+      </div>
+
+      <div id="start-continue-wrap" class="start-continue-box" style="display:none;">
+        <div class="start-section-lbl">Partie en cours détectée</div>
+        <div id="start-continue-meta" class="start-continue-meta"></div>
+        <button type="button" class="btn ok start-main-btn" id="btn-start-continue">Continuer la partie</button>
+      </div>
+
+      <div class="start-new-box">
+        <div class="start-section-lbl">Configurer une Nouvelle Partie</div>
+
+        <div class="start-field">
+          <label class="start-label" for="start-seed">Graine d'Univers (Seed partageable)</label>
+          <div class="start-seed-row">
+            <input id="start-seed" type="number" min="1" max="99999999" class="start-input" />
+            <button type="button" class="btn" id="btn-start-rand-seed">Aléatoire</button>
+          </div>
+        </div>
+
+        <div class="start-field">
+          <div class="start-label">Niveau de Difficulté</div>
+          <div class="start-diff-grid">
+            <button type="button" class="btn start-diff-btn" data-start-diff="relaxed">Détente</button>
+            <button type="button" class="btn start-diff-btn active" data-start-diff="standard">Standard</button>
+            <button type="button" class="btn start-diff-btn" data-start-diff="hard">Extrême</button>
+          </div>
+          <div id="start-diff-desc" class="start-hint">Équilibrage normal (×1.0)</div>
+        </div>
+
+        <div class="start-field">
+          <div class="start-label">Raids Pirates &amp; Défense</div>
+          <div class="start-toggle-row">
+            <button type="button" class="btn active" id="btn-start-raids-on" style="flex:1;justify-content:center;">Raids Activés (ON)</button>
+            <button type="button" class="btn" id="btn-start-raids-off" style="flex:1;justify-content:center;">Sans Raids (OFF)</button>
+          </div>
+          <div class="start-hint">Les raids démarrent uniquement une fois les Tourelles débloquées et s'adaptent à ta progression.</div>
+        </div>
+
+        <button type="button" class="btn active start-main-btn" id="btn-start-new">Lancer la Nouvelle Partie</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Floating Item Tooltip -->
   <div id="item-tooltip" class="panel" style="display:none;"></div>
 
-  <script type="module" src="src/main.js?v=111"></script>
+  <script type="module" src="src/main.js?v=112"></script>
 </body>
 
 </html>

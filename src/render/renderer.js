@@ -1,26 +1,26 @@
-import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=111';
-import { ITEMS, isLiquidResource } from '../data/items.js?v=111';
+import { TILE, WORLD_R, AMBIENT_TEMP, DX, DY } from '../data/constants.js?v=112';
+import { ITEMS, isLiquidResource } from '../data/items.js?v=112';
 import {
   BUILDINGS, getFamily, isBeltType, isWallType, isSorterType, isMinerType
-} from '../data/buildings.js?v=111';
-import { RECIPES } from '../data/recipes.js?v=111';
-import { BIOMES } from '../data/universe.js?v=111';
-import { keyXY, heatIdx } from '../core/math.js?v=111';
-import { State } from '../core/state.js?v=111';
-import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=111';
-import { Sim } from '../sim/simulation.js?v=111';
-import { getSplitterPorts } from '../sim/entities.js?v=111';
-import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=111';
-import { getBuildingSpeedSummary } from '../sim/metrics.js?v=111';
-import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=111';
-import { previewBlueprintAt } from '../sim/blueprints.js?v=111';
-import { computeBeltPath } from '../sim/beltPath.js?v=111';
-import { getSourceCandidateItems } from '../sim/sorters.js?v=111';
-import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=111';
-import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=111';
-import { ensurePlanetRaidState, getEntityMaxHp, getMilitaryMults } from '../sim/raids.js?v=111';
-import { Atlas } from './atlas.js?v=111';
-import { canvas, ctx, Cam } from './camera.js?v=111';
+} from '../data/buildings.js?v=112';
+import { RECIPES } from '../data/recipes.js?v=112';
+import { BIOMES } from '../data/universe.js?v=112';
+import { keyXY, heatIdx } from '../core/math.js?v=112';
+import { State } from '../core/state.js?v=112';
+import { getPlanetDayState, getActivePlanet } from '../core/planets.js?v=112';
+import { Sim } from '../sim/simulation.js?v=112';
+import { getSplitterPorts } from '../sim/entities.js?v=112';
+import { getNodeLinkRadius, getNodeSupplyRadius } from '../sim/powerGrid.js?v=112';
+import { getBuildingSpeedSummary } from '../sim/metrics.js?v=112';
+import { isFootprintCoveredByPower, getEntityBottleneckStatus } from '../sim/diagnostics.js?v=112';
+import { previewBlueprintAt } from '../sim/blueprints.js?v=112';
+import { computeBeltPath } from '../sim/beltPath.js?v=112';
+import { getSourceCandidateItems } from '../sim/sorters.js?v=112';
+import { ensureZones, getZoneById, getZoneCentroid } from '../sim/zones.js?v=112';
+import { ensurePlanetAnomalies, ANOMALY_DEFS } from '../sim/anomalies.js?v=112';
+import { ensurePlanetRaidState, getEntityMaxHp, getMilitaryMults } from '../sim/raids.js?v=112';
+import { Atlas } from './atlas.js?v=112';
+import { canvas, ctx, Cam } from './camera.js?v=112';
 
 const BUILDING_PALETTE = {
   hub:       ['#363d4a', '#7cd2f5', '#1d222b'],

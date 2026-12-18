@@ -1,6 +1,6 @@
-import { TUTORIAL_CATEGORIES, TUTORIALS, TUTORIAL_BY_ID } from '../data/tutorials.js?v=111';
-import { State } from '../core/state.js?v=111';
-import { Sim } from '../sim/simulation.js?v=111';
+import { TUTORIAL_CATEGORIES, TUTORIALS, TUTORIAL_BY_ID } from '../data/tutorials.js?v=112';
+import { State } from '../core/state.js?v=112';
+import { Sim } from '../sim/simulation.js?v=112';
 
 const TUT_STORAGE_KEY = 'coeur_univers_tutorials_v1';
 

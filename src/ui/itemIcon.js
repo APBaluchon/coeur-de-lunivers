@@ -1,4 +1,4 @@
-import { ITEMS } from '../data/items.js?v=111';
+import { ITEMS } from '../data/items.js?v=112';
 
 export const FLUID_ITEMS = new Set(['h2o', 'oil', 'h2cell', 'fuel', 'cryo', 'lube']);
 export const GEAR_ITEMS = new Set(['gear', 'motor']);

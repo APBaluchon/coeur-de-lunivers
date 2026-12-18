@@ -1,21 +1,21 @@
-import { ITEMS } from '../data/items.js?v=111';
-import { State } from '../core/state.js?v=111';
+import { ITEMS } from '../data/items.js?v=112';
+import { State } from '../core/state.js?v=112';
 import {
   ensureContractsState, getContractProgress, claimContract, rerollContract
-} from '../sim/contracts.js?v=111';
+} from '../sim/contracts.js?v=112';
 import {
   MEGAPROJECT_DEFS, getMegaProjectPhaseStatus, fundNextMegaProjectPhase
-} from '../sim/megaprojects.js?v=111';
+} from '../sim/megaprojects.js?v=112';
 import {
   ensurePlanetRaidState, computePlanetThreatLevel, FLANK_NAMES, RAID_TACTICS,
   MIL_UPGRADE_DEFS, getHostileCoreStock, getMilUpgradeCost, buyMilitaryUpgrade,
-  isRaidsEnabled, toggleRaidsEnabled, triggerRaidNow, BIOME_ENEMY_INFO, getPlanetBiomeEnemyKind
-} from '../sim/raids.js?v=111';
-import { Cam } from '../render/camera.js?v=111';
-import { renderItemIcon } from './itemIcon.js?v=111';
-import { morphInnerHtml } from './domMorph.js?v=111';
-import { toast, closeModals } from './hud.js?v=111';
-import { SFX } from '../audio/sfx.js?v=111';
+  isRaidsEnabled, toggleRaidsEnabled, BIOME_ENEMY_INFO, getPlanetBiomeEnemyKind
+} from '../sim/raids.js?v=112';
+import { Cam } from '../render/camera.js?v=112';
+import { renderItemIcon } from './itemIcon.js?v=112';
+import { morphInnerHtml } from './domMorph.js?v=112';
+import { toast, closeModals } from './hud.js?v=112';
+import { SFX } from '../audio/sfx.js?v=112';
 
 let activeTab = 'contracts'; // 'contracts' | 'megaprojects' | 'defense'
 
@@ -37,13 +37,6 @@ function bindContractsClicks(body) {
       SFX.play('click');
       toast(on ? 'Raids activés.' : 'Raids mis en pause (mode calme).');
       renderContractsModal();
-      return;
-    }
-    const launchRaid = ev.target.closest('[data-def-launch-raid]');
-    if (launchRaid) {
-      const res = triggerRaidNow();
-      if (res.ok) { closeModals(); }
-      else { SFX.play('error'); toast(res.error); }
       return;
     }
     const jumpOp = ev.target.closest('[data-def-jump-op]');
@@ -202,9 +195,8 @@ function renderDefenseHtml() {
         <span class="ct-stat-hint">Vagues repoussées : ${raid?.wavesCleared || 0}</span>
       </div>
     </div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+    <div style="display:flex;gap:8px;">
       <button type="button" class="btn ${enabled ? 'active' : ''}" data-def-toggle-raids="1" style="flex:1;justify-content:center;">Raids automatiques : ${enabled ? 'ACTIFS' : 'EN PAUSE'}</button>
-      <button type="button" class="btn crit" data-def-launch-raid="1" style="flex:1;justify-content:center;">Lancer un Raid maintenant</button>
     </div>
     <div style="padding:8px 10px;background:var(--bg-0);border:1px solid ${biomeInfo.color};border-radius:5px;font-size:11.5px;">
       <div style="font-weight:700;color:${biomeInfo.color};margin-bottom:2px;">Ennemi signature de cette planète : ${biomeInfo.name}</div>

@@ -1,7 +1,7 @@
-import { ITEMS } from '../data/items.js?v=111';
-import { State } from '../core/state.js?v=111';
-import { subInv } from './inventory.js?v=111';
-import { spawnDrones } from './drones.js?v=111';
+import { ITEMS } from '../data/items.js?v=112';
+import { State } from '../core/state.js?v=112';
+import { subInv } from './inventory.js?v=112';
+import { spawnDrones } from './drones.js?v=112';
 
 export const MEGAPROJECT_DEFS = [
   {

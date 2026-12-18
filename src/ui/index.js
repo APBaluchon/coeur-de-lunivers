@@ -1,40 +1,40 @@
-import { State } from '../core/state.js?v=111';
-import { SaveSys } from '../core/saveSystem.js?v=111';
-import { hasSpaceMapUnlocked, switchPlanet } from '../core/planets.js?v=111';
-import { Cam } from '../render/camera.js?v=111';
+import { State } from '../core/state.js?v=112';
+import { SaveSys } from '../core/saveSystem.js?v=112';
+import { hasSpaceMapUnlocked, switchPlanet } from '../core/planets.js?v=112';
+import { Cam } from '../render/camera.js?v=112';
 import {
   toast, closeModals, syncButtons, getCatItems,
   renderDock, setCat, setTool, closeTierPopover, selectDockIndex,
   techStatus, initChipPopovers, updateHUD as updateHudView
-} from './hud.js?v=111';
+} from './hud.js?v=112';
 import {
   closeInspector, renderInspector, renderInvRows,
   setFilter, revSorter, setRecipe, rotEnt, decEnt, initInspector
-} from './inspector.js?v=111';
+} from './inspector.js?v=112';
 import {
   switchTechTab, applyTechTransform, renderTechTree, selectTech,
   renderTechDetail, pinTech, unpinTech, validateTech, renderUpgrades, buyUpgrade,
   renderPeriodicTable, showPtSummary, initProgressionModal
-} from './progressionModal.js?v=111';
-import { initSaveModal, syncSaveModalMeta } from './saveModal.js?v=111';
-import { renderCodex, selectCodexItem } from './codex.js?v=111';
+} from './progressionModal.js?v=112';
+import { initSaveModal, syncSaveModalMeta } from './saveModal.js?v=112';
+import { renderCodex, selectCodexItem } from './codex.js?v=112';
 import {
   initTutorials, triggerTutorial, renderTutorialsView,
   selectTutorialInArchive, resetTutorialRuntime, resetAllTutorials
-} from './tutorials.js?v=111';
-import { initDraggableWindows } from './draggable.js?v=111';
-import { initSpaceMap, openSpaceMap, drawSpaceCanvas } from './starMap.js?v=111';
-import { initStatsModal, renderStatsModal, openStatsRoutesTab } from './statsModal.js?v=111';
-import { initStockPanel, toggleStockPanel, openStockPanel, closeStockPanel } from './stockModal.js?v=111';
-import { initSorterPicker, openSorterPicker, closeSorterPicker } from './sorterPicker.js?v=111';
-import { initZonesPanel, toggleZonesPanel, closeZonesPanel, renderZonesPanel } from './zonesModal.js?v=111';
-import { openBlueprintsModal } from './blueprintsModal.js?v=111';
-import { initQuickSearchModal, openQuickSearchModal } from './quickSearchModal.js?v=111';
-import { openContractsModal, renderContractsModal } from './contractsModal.js?v=111';
-import { setOnRaidEvent, triggerRaidNow } from '../sim/raids.js?v=111';
-import { initItemTooltip } from './itemTooltip.js?v=111';
-import { SFX } from '../audio/sfx.js?v=111';
-import { Music } from '../audio/music.js?v=111';
+} from './tutorials.js?v=112';
+import { initDraggableWindows } from './draggable.js?v=112';
+import { initSpaceMap, openSpaceMap, drawSpaceCanvas } from './starMap.js?v=112';
+import { initStatsModal, renderStatsModal, openStatsRoutesTab } from './statsModal.js?v=112';
+import { initStockPanel, toggleStockPanel, openStockPanel, closeStockPanel } from './stockModal.js?v=112';
+import { initSorterPicker, openSorterPicker, closeSorterPicker } from './sorterPicker.js?v=112';
+import { initZonesPanel, toggleZonesPanel, closeZonesPanel, renderZonesPanel } from './zonesModal.js?v=112';
+import { openBlueprintsModal } from './blueprintsModal.js?v=112';
+import { initQuickSearchModal, openQuickSearchModal } from './quickSearchModal.js?v=112';
+import { openContractsModal, renderContractsModal } from './contractsModal.js?v=112';
+import { setOnRaidEvent } from '../sim/raids.js?v=112';
+import { initItemTooltip } from './itemTooltip.js?v=112';
+import { SFX } from '../audio/sfx.js?v=112';
+import { Music } from '../audio/music.js?v=112';
 
 export const UI = {
   init({ freshGame = false } = {}) {
@@ -136,14 +136,6 @@ export const UI = {
     const btnZones = document.getElementById('btn-zones');
     if (btnZones) btnZones.onclick = () => toggleZonesPanel();
     document.getElementById('btn-alt').onclick = () => { State.altMode = !State.altMode; syncButtons(); };
-    document.getElementById('btn-trigger-raid')?.addEventListener('click', () => {
-      closeDropdowns();
-      const res = triggerRaidNow();
-      if (!res.ok) {
-        SFX.play('error');
-        toast(res.error);
-      }
-    });
     document.getElementById('btn-save').onclick = () => {
       closeDropdowns();
       syncSaveModalMeta();
